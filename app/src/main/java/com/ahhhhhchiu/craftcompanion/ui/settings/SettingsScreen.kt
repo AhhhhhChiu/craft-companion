@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +31,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -53,9 +56,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -66,12 +73,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ahhhhhchiu.craftcompanion.data.api.CraftConfig
+import com.ahhhhhchiu.craftcompanion.data.local.DefaultStartTab
 import com.ahhhhhchiu.craftcompanion.data.local.SettingsStore
 import com.ahhhhhchiu.craftcompanion.data.local.ThemeMode
 import com.ahhhhhchiu.craftcompanion.data.local.UiPreferences
 import com.ahhhhhchiu.craftcompanion.data.repo.CaptureFormatter
 import com.ahhhhhchiu.craftcompanion.data.repo.CaptureRepository
 import com.ahhhhhchiu.craftcompanion.ui.theme.CraftTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private sealed interface ConnectionStatus {
@@ -89,15 +98,14 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val palette = CraftTheme.palette
     val savedConfig by repository.configFlow.collectAsStateWithLifecycle(initialValue = CraftConfig())
 
     var status by remember { mutableStateOf<ConnectionStatus>(ConnectionStatus.Unconfigured) }
     var showEditSheet by remember { mutableStateOf(false) }
-
-    var showImportBox by remember { mutableStateOf(false) }
-    var importText by remember { mutableStateOf("") }
+    var showImportSheet by remember { mutableStateOf(false) }
 
     // 静默探测连接状态，无需在主界面暴露任何调试按钮
     LaunchedEffect(savedConfig.baseUrl, savedConfig.token, savedConfig.inboxDocId) {
@@ -191,6 +199,65 @@ fun SettingsScreen(
                         uncheckedBorderColor = Color.Transparent
                     )
                 )
+            }
+            GroupDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "默认启动页",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textPrimary
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "打开应用时优先展示的页面",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(palette.callout)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    listOf(
+                        DefaultStartTab.INBOX to "Inbox",
+                        DefaultStartTab.DOCS to "文档"
+                    ).forEach { (tab, label) ->
+                        val selected = uiPrefs.defaultStartTab == tab
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (selected) palette.paper else Color.Transparent)
+                                .clickable {
+                                    if (!selected) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        scope.launch { repository.setDefaultStartTab(tab) }
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = if (selected) palette.textPrimary else palette.textSecondary
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -287,82 +354,9 @@ fun SettingsScreen(
             GroupDivider()
             ActionRow(
                 title = "导入配置 JSON",
-                subtitle = if (showImportBox) "收起粘贴区" else "从 JSON 文本快速导入",
-                onClick = { showImportBox = !showImportBox }
+                subtitle = "从 JSON 文本快速导入",
+                onClick = { showImportSheet = true }
             )
-
-            if (showImportBox) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(palette.callout)
-                            .padding(12.dp)
-                    ) {
-                        if (importText.isEmpty()) {
-                            Text(
-                                text = "{\"baseUrl\":\"...\",\"token\":\"...\",\"inboxDocId\":\"...\"}",
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                color = palette.textMuted
-                            )
-                        }
-                        BasicTextField(
-                            value = importText,
-                            onValueChange = { importText = it },
-                            textStyle = TextStyle(
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = palette.textPrimary
-                            ),
-                            cursorBrush = SolidColor(palette.accent),
-                            minLines = 3,
-                            maxLines = 6,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(palette.coreBg)
-                            .clickable {
-                                SettingsStore.importJson(importText).fold(
-                                    onSuccess = { cfg ->
-                                        showImportBox = false
-                                        importText = ""
-                                        scope.launch {
-                                            repository.saveConfig(cfg)
-                                            repository.triggerImmediateSync()
-                                            Toast.makeText(context, "已导入并保存", Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    onFailure = { err ->
-                                        Toast.makeText(
-                                            context,
-                                            "解析失败：${err.message}",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    }
-                                )
-                            }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "确认导入",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.coreFg
-                        )
-                    }
-                }
-            }
 
             GroupDivider()
             ActionRow(
@@ -412,6 +406,223 @@ fun SettingsScreen(
                     Toast.makeText(context, "已保存配置", Toast.LENGTH_SHORT).show()
                 }
             )
+        }
+    }
+
+    if (showImportSheet) {
+        val importSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showImportSheet = false },
+            sheetState = importSheetState,
+            containerColor = palette.paper,
+            contentColor = palette.textPrimary
+        ) {
+            ImportJsonSheetContent(
+                onDismiss = { showImportSheet = false },
+                onImport = { cfg ->
+                    showImportSheet = false
+                    scope.launch {
+                        repository.saveConfig(cfg)
+                        repository.triggerImmediateSync()
+                        Toast.makeText(context, "已导入并保存", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ImportJsonSheetContent(
+    onDismiss: () -> Unit,
+    onImport: (CraftConfig) -> Unit
+) {
+    val palette = CraftTheme.palette
+    val context = LocalContext.current
+    val focusRequester = remember { FocusRequester() }
+    var rawText by remember { mutableStateOf("") }
+
+    val validationResult = remember(rawText) {
+        if (rawText.isBlank()) null else SettingsStore.importJson(rawText)
+    }
+
+    LaunchedEffect(Unit) {
+        delay(80)
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
+    ) {
+        // 顶栏：干净无底粗体标题 + 无底关闭图标
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = 2.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "导入配置",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = palette.textPrimary
+            )
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onDismiss),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "关闭",
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        Text(
+            text = "粘贴已导出的 JSON 配置，校验通过后覆盖当前连接。",
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+            color = palette.textSecondary,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+        )
+
+        Spacer(Modifier.height(6.dp))
+
+        // 等宽 JSON 粘贴区（轻描边便于识别代码输入框）
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(palette.canvas.copy(alpha = 0.65f))
+                .border(0.7.dp, palette.border, RoundedCornerShape(14.dp))
+                .padding(12.dp)
+        ) {
+            if (rawText.isEmpty()) {
+                Text(
+                    text = "{\n  \"baseUrl\": \"https://connect.craft.do/...\",\n  \"token\": \"pdk_...\",\n  \"inboxDocId\": \"...\"\n}",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        fontFamily = FontFamily.Monospace
+                    ),
+                    color = palette.textMuted
+                )
+            }
+            BasicTextField(
+                value = rawText,
+                onValueChange = { rawText = it },
+                textStyle = TextStyle(
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = palette.textPrimary
+                ),
+                cursorBrush = SolidColor(palette.accent),
+                minLines = 5,
+                maxLines = 8,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester)
+            )
+        }
+
+        // 实时校验状态提示
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = 6.dp, bottom = 12.dp)
+        ) {
+            validationResult?.fold(
+                onSuccess = {
+                    Text(
+                        text = "✓ 配置格式有效，可直接导入",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = palette.success
+                    )
+                },
+                onFailure = { err ->
+                    Text(
+                        text = err.message ?: "JSON 格式有误，请检查括号或引号",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = palette.error
+                    )
+                }
+            ) ?: Spacer(Modifier.height(16.dp))
+        }
+
+        HorizontalDivider(color = palette.divider, thickness = 0.6.dp)
+
+        // 底部工具栏：左侧无底蓝字从剪贴板粘贴，右侧唯一实心主按钮
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val clip = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                        if (clip.isBlank()) {
+                            Toast.makeText(context, "剪贴板为空", Toast.LENGTH_SHORT).show()
+                        } else {
+                            rawText = clip
+                        }
+                    }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ContentPaste,
+                    contentDescription = null,
+                    tint = palette.accent,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "从剪贴板粘贴",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = palette.accent
+                )
+            }
+
+            val parsedCfg = validationResult?.getOrNull()
+            val canImport = parsedCfg != null
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (canImport) palette.coreBg else palette.callout)
+                    .clickable(enabled = canImport) { parsedCfg?.let(onImport) }
+                    .padding(horizontal = 18.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = "导入并保存",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = if (canImport) palette.coreFg else palette.textMuted
+                )
+            }
         }
     }
 }

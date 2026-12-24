@@ -7,6 +7,7 @@ import com.ahhhhhchiu.craftcompanion.data.api.CraftBlock
 import com.ahhhhhchiu.craftcompanion.data.api.CraftConfig
 import com.ahhhhhchiu.craftcompanion.data.local.CachedDocDao
 import com.ahhhhhchiu.craftcompanion.data.local.CachedDocEntity
+import com.ahhhhhchiu.craftcompanion.data.local.DefaultStartTab
 import com.ahhhhhchiu.craftcompanion.data.local.OutboxDao
 import com.ahhhhhchiu.craftcompanion.data.local.OutboxItemEntity
 import com.ahhhhhchiu.craftcompanion.data.local.OutboxStatus
@@ -62,6 +63,10 @@ class CaptureRepository(
 
     suspend fun setLiquidGlassEnabled(enabled: Boolean) {
         settingsStore.setLiquidGlassEnabled(enabled)
+    }
+
+    suspend fun setDefaultStartTab(tab: DefaultStartTab) {
+        settingsStore.setDefaultStartTab(tab)
     }
 
     suspend fun testConnection(config: CraftConfig): Result<ConnectionTestResult> = runCatching {

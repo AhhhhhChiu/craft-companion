@@ -2,9 +2,12 @@ package com.ahhhhhchiu.craftcompanion
 
 import android.app.Application
 import com.ahhhhhchiu.craftcompanion.data.api.CraftApiClient
+import com.ahhhhhchiu.craftcompanion.data.api.CraftBlock
 import com.ahhhhhchiu.craftcompanion.data.local.AppDatabase
+import com.ahhhhhchiu.craftcompanion.data.local.CachedDocEntity
 import com.ahhhhhchiu.craftcompanion.data.local.SettingsStore
 import com.ahhhhhchiu.craftcompanion.data.repo.CaptureRepository
+import com.ahhhhhchiu.craftcompanion.data.repo.DocumentRepository
 import com.ahhhhhchiu.craftcompanion.data.sync.OutboxSyncEngine
 import com.ahhhhhchiu.craftcompanion.data.sync.OutboxSyncWorker
 import com.ahhhhhchiu.craftcompanion.data.sync.RoomOutboxStore
@@ -28,17 +31,27 @@ class AppContainer(app: Application) {
             if (cfg.isConfigured && pageId == cfg.inboxDocId) {
                 val block = apiClient.fetchBlock(cfg, cfg.inboxDocId, maxDepth = 1)
                 database.cachedDocDao().upsert(
-                    com.ahhhhhchiu.craftcompanion.data.local.CachedDocEntity(
+                    CachedDocEntity(
                         docId = cfg.inboxDocId,
                         title = block.markdown.ifBlank { "Inbox" },
-                        contentJson = json.encodeToString(
-                            com.ahhhhhchiu.craftcompanion.data.api.CraftBlock.serializer(),
-                            block
-                        ),
+                        contentJson = json.encodeToString(CraftBlock.serializer(), block),
                         isPinned = true,
                         lastSyncedAt = System.currentTimeMillis()
                     )
                 )
+            } else if (cfg.baseUrl.isNotBlank()) {
+                val existing = database.cachedDocDao().getDoc(pageId)
+                if (existing != null) {
+                    val block = apiClient.fetchBlock(cfg, pageId, maxDepth = -1)
+                    database.cachedDocDao().upsert(
+                        existing.copy(
+                            title = block.title?.takeIf { it.isNotBlank() }
+                                ?: block.markdown.ifBlank { existing.title },
+                            contentJson = json.encodeToString(CraftBlock.serializer(), block),
+                            lastSyncedAt = System.currentTimeMillis()
+                        )
+                    )
+                }
             }
         }
     )
@@ -50,6 +63,15 @@ class AppContainer(app: Application) {
         cachedDocDao = database.cachedDocDao(),
         settingsStore = settingsStore,
         syncEngine = syncEngine,
+        json = json
+    )
+    val documentRepository = DocumentRepository(
+        appScope = appScope,
+        api = apiClient,
+        docIndexDao = database.docIndexDao(),
+        folderDao = database.folderDao(),
+        cachedDocDao = database.cachedDocDao(),
+        settingsStore = settingsStore,
         json = json
     )
 }

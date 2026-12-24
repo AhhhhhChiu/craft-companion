@@ -20,6 +20,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -87,10 +89,14 @@ import com.ahhhhhchiu.craftcompanion.data.local.ThemeMode
 import com.ahhhhhchiu.craftcompanion.data.local.UiPreferences
 import com.ahhhhhchiu.craftcompanion.data.repo.CaptureFormatter
 import com.ahhhhhchiu.craftcompanion.data.repo.CaptureRepository
+import com.ahhhhhchiu.craftcompanion.data.repo.DocumentRepository
 import com.ahhhhhchiu.craftcompanion.ui.capture.QuickCaptureActivity
 import com.ahhhhhchiu.craftcompanion.ui.components.CraftBottomNavBar
 import com.ahhhhhchiu.craftcompanion.ui.components.CraftLogoBadge
 import com.ahhhhhchiu.craftcompanion.ui.components.McRefreshIndicator
+import com.ahhhhhchiu.craftcompanion.ui.docs.DocNavEntry
+import com.ahhhhhchiu.craftcompanion.ui.docs.DocsScreen
+import com.ahhhhhchiu.craftcompanion.ui.docs.DocumentReaderScreen
 import com.ahhhhhchiu.craftcompanion.ui.settings.SettingsScreen
 import com.ahhhhhchiu.craftcompanion.ui.theme.CraftCompanionTheme
 import com.ahhhhhchiu.craftcompanion.ui.theme.CraftTheme
@@ -101,6 +107,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 class MainActivity : ComponentActivity() {
 
@@ -108,11 +115,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val repo = (application as CraftCompanionApp).container.captureRepository
+        val container = (application as CraftCompanionApp).container
+        val repo = container.captureRepository
+        val docRepo = container.documentRepository
         val startOnSettings = intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true
+        val initialPrefs = runBlocking { container.settingsStore.getUiPreferences() }
 
         setContent {
-            val uiPrefs by repo.uiPrefsFlow.collectAsStateWithLifecycle(initialValue = UiPreferences())
+            val uiPrefs by repo.uiPrefsFlow.collectAsStateWithLifecycle(initialValue = initialPrefs)
             val systemDark = isSystemInDarkTheme()
             val isDark = when (uiPrefs.themeMode) {
                 ThemeMode.SYSTEM -> systemDark
@@ -135,8 +145,9 @@ class MainActivity : ComponentActivity() {
             CraftCompanionTheme(themeMode = uiPrefs.themeMode) {
                 MainShell(
                     repository = repo,
+                    documentRepository = docRepo,
                     uiPrefs = uiPrefs,
-                    initialTab = if (startOnSettings) 2 else 0
+                    initialTab = if (startOnSettings) 2 else initialPrefs.defaultStartTab.tabIndex
                 )
             }
         }
@@ -151,6 +162,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MainShell(
     repository: CaptureRepository,
+    documentRepository: DocumentRepository,
     uiPrefs: UiPreferences,
     initialTab: Int
 ) {
@@ -161,6 +173,7 @@ private fun MainShell(
 
     var selectedTab by remember { mutableIntStateOf(initialTab) }
     var showOutboxSheet by remember { mutableStateOf(false) }
+    var readerStack by remember { mutableStateOf<List<DocNavEntry>>(emptyList()) }
 
     val config by repository.configFlow.collectAsStateWithLifecycle(initialValue = CraftConfig())
     val activeOutbox by repository.activeOutboxFlow.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -179,7 +192,13 @@ private fun MainShell(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(state = hazeState)
+                .then(
+                    if (uiPrefs.liquidGlassEnabled) {
+                        Modifier.hazeSource(state = hazeState)
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             // 极简顶栏（固定 44dp 高度，3 个 Tab 像素级等高，刷新已改为下拉彩蛋）
             Row(
@@ -217,8 +236,13 @@ private fun MainShell(
                         onOpenOutboxSheet = { showOutboxSheet = true },
                         onGoToSettings = { selectedTab = 2 }
                     )
-                    1 -> DocsPlaceholderScreen(
-                        onBackToInbox = { selectedTab = 0 }
+                    1 -> DocsScreen(
+                        repository = documentRepository,
+                        config = config,
+                        onOpenDocument = { docId, title ->
+                            readerStack = listOf(DocNavEntry(docId, title))
+                        },
+                        onGoToSettings = { selectedTab = 2 }
                     )
                     else -> SettingsScreen(
                         repository = repository,
@@ -245,6 +269,25 @@ private fun MainShell(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
         )
+
+        // 全屏专注阅读与单块轻编辑层（自然滑入覆盖底栏）
+        AnimatedVisibility(
+            visible = readerStack.isNotEmpty(),
+            enter = slideInHorizontally(initialOffsetX = { it / 3 }) + fadeIn(tween(180)),
+            exit = slideOutHorizontally(targetOffsetX = { it / 3 }) + fadeOut(tween(160))
+        ) {
+            DocumentReaderScreen(
+                docStack = readerStack,
+                documentRepository = documentRepository,
+                captureRepository = repository,
+                onPopBack = {
+                    readerStack = if (readerStack.size > 1) readerStack.dropLast(1) else emptyList()
+                },
+                onPushSubPage = { subId, subTitle ->
+                    readerStack = readerStack + DocNavEntry(subId, subTitle)
+                }
+            )
+        }
     }
 
     if (showOutboxSheet) {
@@ -638,62 +681,6 @@ private fun UnifiedInboxEntryRow(
                     color = palette.error,
                     modifier = Modifier.padding(top = 3.dp)
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DocsPlaceholderScreen(onBackToInbox: () -> Unit) {
-    val palette = CraftTheme.palette
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            PaperCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(palette.callout),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Description,
-                            contentDescription = null,
-                            tint = palette.accent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Text(
-                        text = "文档库",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.textPrimary
-                    )
-                    Text(
-                        text = "常用活文档置顶、全局检索与离线只读阅读即将上线。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    TextButton(
-                        onClick = onBackToInbox,
-                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "← 返回 Inbox 队列",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.accent
-                        )
-                    }
-                }
             }
         }
     }

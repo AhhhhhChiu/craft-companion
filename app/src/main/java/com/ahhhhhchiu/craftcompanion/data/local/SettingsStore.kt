@@ -26,9 +26,20 @@ enum class ThemeMode(val storageKey: String) {
     }
 }
 
+enum class DefaultStartTab(val storageKey: String, val tabIndex: Int) {
+    INBOX("inbox", 0),
+    DOCS("docs", 1);
+
+    companion object {
+        fun fromKey(key: String?): DefaultStartTab =
+            entries.firstOrNull { it.storageKey == key } ?: INBOX
+    }
+}
+
 data class UiPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val liquidGlassEnabled: Boolean = true
+    val liquidGlassEnabled: Boolean = true,
+    val defaultStartTab: DefaultStartTab = DefaultStartTab.INBOX
 )
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -48,9 +59,12 @@ class SettingsStore(private val context: Context) {
     val uiPrefsFlow: Flow<UiPreferences> = context.settingsDataStore.data.map { prefs ->
         UiPreferences(
             themeMode = ThemeMode.fromKey(prefs[KEY_THEME_MODE]),
-            liquidGlassEnabled = prefs[KEY_LIQUID_GLASS] ?: true
+            liquidGlassEnabled = prefs[KEY_LIQUID_GLASS] ?: true,
+            defaultStartTab = DefaultStartTab.fromKey(prefs[KEY_DEFAULT_START_TAB])
         )
     }
+
+    suspend fun getUiPreferences(): UiPreferences = uiPrefsFlow.first()
 
     suspend fun getConfig(): CraftConfig = configFlow.first()
 
@@ -75,12 +89,19 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun setDefaultStartTab(tab: DefaultStartTab) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_START_TAB] = tab.storageKey
+        }
+    }
+
     companion object {
         private val KEY_BASE_URL = stringPreferencesKey("base_url")
         private val KEY_TOKEN = stringPreferencesKey("token")
         private val KEY_INBOX_DOC_ID = stringPreferencesKey("inbox_doc_id")
         private val KEY_THEME_MODE = stringPreferencesKey("ui_theme_mode")
         private val KEY_LIQUID_GLASS = booleanPreferencesKey("ui_liquid_glass")
+        private val KEY_DEFAULT_START_TAB = stringPreferencesKey("ui_default_start_tab")
 
         private val prettyJson = Json {
             ignoreUnknownKeys = true

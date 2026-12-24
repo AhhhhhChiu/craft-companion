@@ -27,4 +27,14 @@ class SettingsStoreJsonTest {
         val result = SettingsStore.importJson("""{"token":"abc","inboxDocId":"123"}""")
         assertTrue(result.isFailure)
     }
+
+    @Test
+    fun defaultStartTab_fromKeyFallsBackToInbox() {
+        assertEquals(DefaultStartTab.INBOX, DefaultStartTab.fromKey("inbox"))
+        assertEquals(DefaultStartTab.DOCS, DefaultStartTab.fromKey("docs"))
+        assertEquals(DefaultStartTab.INBOX, DefaultStartTab.fromKey(null))
+        assertEquals(DefaultStartTab.INBOX, DefaultStartTab.fromKey("unknown"))
+        assertEquals(0, DefaultStartTab.INBOX.tabIndex)
+        assertEquals(1, DefaultStartTab.DOCS.tabIndex)
+    }
 }

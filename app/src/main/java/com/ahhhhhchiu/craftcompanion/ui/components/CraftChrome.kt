@@ -517,6 +517,19 @@ fun CraftBottomNavBar(
 
     val pillShadowColor = if (palette.isDark) Color.Black.copy(alpha = 0.42f) else Color(0x220F172A)
 
+    // 缓存静止态底座 RenderEffect，避免列表滚动时每帧重建 AGSL Effect
+    val restingPillEffect = remember(pillShader, pillWidthPx, barHeightPx, densityPx, palette.isDark, glowRadiusPx) {
+        if (pillShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pillShader.setFloatUniform("uSize", pillWidthPx, barHeightPx)
+            pillShader.setFloatUniform("uDensity", densityPx)
+            pillShader.setFloatUniform("uIsDark", if (palette.isDark) 1f else 0f)
+            pillShader.setFloatUniform("uGlow", pillWidthPx * 0.5f, barHeightPx * 0.5f, 0f, glowRadiusPx)
+            LiquidGlassShaders.createRuntimeShaderEffect(pillShader)
+        } else {
+            null
+        }
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -631,11 +644,16 @@ fun CraftBottomNavBar(
                     )
                     .graphicsLayer {
                         if (liquidGlassEnabled && pillShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            pillShader.setFloatUniform("uSize", pillWidthPx, barHeightPx)
-                            pillShader.setFloatUniform("uDensity", densityPx)
-                            pillShader.setFloatUniform("uIsDark", if (palette.isDark) 1f else 0f)
-                            pillShader.setFloatUniform("uGlow", glowX, glowY, glowStrength.value, glowRadiusPx)
-                            renderEffect = LiquidGlassShaders.createRuntimeShaderEffect(pillShader)
+                            val currentGlow = glowStrength.value
+                            if (currentGlow <= 0.001f) {
+                                renderEffect = restingPillEffect
+                            } else {
+                                pillShader.setFloatUniform("uSize", pillWidthPx, barHeightPx)
+                                pillShader.setFloatUniform("uDensity", densityPx)
+                                pillShader.setFloatUniform("uIsDark", if (palette.isDark) 1f else 0f)
+                                pillShader.setFloatUniform("uGlow", glowX, glowY, currentGlow, glowRadiusPx)
+                                renderEffect = LiquidGlassShaders.createRuntimeShaderEffect(pillShader)
+                            }
                         } else {
                             renderEffect = null
                         }

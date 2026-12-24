@@ -2,6 +2,7 @@ package com.ahhhhhchiu.craftcompanion.data.api
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -16,11 +17,44 @@ interface CraftApi {
     suspend fun testConnection(config: CraftConfig): ConnectionTestResult
     suspend fun fetchBlock(config: CraftConfig, blockId: String, maxDepth: Int = 1): CraftBlock
     suspend fun appendMarkdown(config: CraftConfig, pageId: String, markdown: String): InsertBlocksResponse
+
+    suspend fun listDocuments(config: CraftConfig, folderId: String? = null): List<CraftDocumentSummary> {
+        throw UnsupportedOperationException("listDocuments not implemented")
+    }
+
+    suspend fun listFolders(config: CraftConfig): List<CraftFolder> {
+        throw UnsupportedOperationException("listFolders not implemented")
+    }
+
+    suspend fun searchDocuments(config: CraftConfig, query: String): List<CraftSearchHit> {
+        throw UnsupportedOperationException("searchDocuments not implemented")
+    }
+
+    suspend fun insertAfterSibling(config: CraftConfig, siblingId: String, markdown: String): InsertBlocksResponse {
+        throw UnsupportedOperationException("insertAfterSibling not implemented")
+    }
+
+    suspend fun updateBlock(config: CraftConfig, payload: BlockUpdatePayload): InsertBlocksResponse {
+        throw UnsupportedOperationException("updateBlock not implemented")
+    }
+
+    suspend fun deleteBlocks(config: CraftConfig, blockIds: List<String>) {
+        throw UnsupportedOperationException("deleteBlocks not implemented")
+    }
+
+    suspend fun searchWithinBlock(
+        config: CraftConfig,
+        blockId: String,
+        pattern: String = "."
+    ): List<BlockSearchMatch> {
+        throw UnsupportedOperationException("searchWithinBlock not implemented")
+    }
 }
 
 class CraftApiClient(
     private val httpClient: OkHttpClient = defaultOkHttpClient(),
-    private val json: Json = defaultJson()
+    private val json: Json = defaultJson(),
+    private val updateJson: Json = defaultUpdateJson()
 ) : CraftApi {
 
     override suspend fun testConnection(config: CraftConfig): ConnectionTestResult =
@@ -79,6 +113,139 @@ class CraftApiClient(
 
         val responseText = executeRequest(request)
         json.decodeFromString<InsertBlocksResponse>(responseText)
+    }
+
+    override suspend fun listDocuments(
+        config: CraftConfig,
+        folderId: String?
+    ): List<CraftDocumentSummary> = withContext(Dispatchers.IO) {
+        val normalized = config.normalized()
+        requireBaseUrl(normalized)
+
+        val params = buildMap {
+            put("fetchMetadata", "true")
+            if (!folderId.isNullOrBlank()) {
+                put("folderId", folderId.trim())
+            }
+        }
+        val responseText = executeGet(
+            config = normalized,
+            pathSegments = listOf("documents"),
+            queryParams = params
+        )
+        json.decodeFromString<CraftDocumentsResponse>(responseText).items
+    }
+
+    override suspend fun listFolders(config: CraftConfig): List<CraftFolder> =
+        withContext(Dispatchers.IO) {
+            val normalized = config.normalized()
+            requireBaseUrl(normalized)
+
+            val responseText = executeGet(
+                config = normalized,
+                pathSegments = listOf("folders")
+            )
+            json.decodeFromString<CraftFoldersResponse>(responseText).items
+        }
+
+    override suspend fun searchDocuments(
+        config: CraftConfig,
+        query: String
+    ): List<CraftSearchHit> = withContext(Dispatchers.IO) {
+        val normalized = config.normalized()
+        requireBaseUrl(normalized)
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return@withContext emptyList()
+
+        val responseText = executeGet(
+            config = normalized,
+            pathSegments = listOf("documents", "search"),
+            queryParams = mapOf(
+                "include" to trimmed,
+                "fetchMetadata" to "true"
+            )
+        )
+        json.decodeFromString<CraftSearchResponse>(responseText).items
+    }
+
+    override suspend fun insertAfterSibling(
+        config: CraftConfig,
+        siblingId: String,
+        markdown: String
+    ): InsertBlocksResponse = withContext(Dispatchers.IO) {
+        val normalized = config.normalized()
+        requireBaseUrl(normalized)
+
+        val url = buildUrl(normalized.baseUrl, listOf("blocks"))
+        val payload = InsertSiblingMarkdownRequest(
+            markdown = markdown,
+            position = InsertSiblingPosition(position = "after", siblingId = siblingId.trim())
+        )
+        val body = json.encodeToString(payload).toRequestBody(JSON_MEDIA_TYPE)
+        val request = buildRequest(url, normalized.token)
+            .post(body)
+            .build()
+
+        val responseText = executeRequest(request)
+        json.decodeFromString<InsertBlocksResponse>(responseText)
+    }
+
+    override suspend fun updateBlock(
+        config: CraftConfig,
+        payload: BlockUpdatePayload
+    ): InsertBlocksResponse = withContext(Dispatchers.IO) {
+        val normalized = config.normalized()
+        requireBaseUrl(normalized)
+
+        val url = buildUrl(normalized.baseUrl, listOf("blocks"))
+        val body = updateJson.encodeToString(UpdateBlocksRequest(blocks = listOf(payload)))
+            .toRequestBody(JSON_MEDIA_TYPE)
+        val request = buildRequest(url, normalized.token)
+            .put(body)
+            .build()
+
+        val responseText = executeRequest(request)
+        json.decodeFromString<InsertBlocksResponse>(responseText)
+    }
+
+    override suspend fun deleteBlocks(
+        config: CraftConfig,
+        blockIds: List<String>
+    ): Unit = withContext(Dispatchers.IO) {
+        val normalized = config.normalized()
+        requireBaseUrl(normalized)
+        val cleanIds = blockIds.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleanIds.isEmpty()) return@withContext
+
+        val url = buildUrl(normalized.baseUrl, listOf("blocks"))
+        val body = json.encodeToString(DeleteBlocksRequest(blockIds = cleanIds))
+            .toRequestBody(JSON_MEDIA_TYPE)
+        val request = buildRequest(url, normalized.token)
+            .delete(body)
+            .build()
+
+        executeRequest(request)
+    }
+
+    override suspend fun searchWithinBlock(
+        config: CraftConfig,
+        blockId: String,
+        pattern: String
+    ): List<BlockSearchMatch> = withContext(Dispatchers.IO) {
+        val normalized = config.normalized()
+        requireBaseUrl(normalized)
+        val cleanId = blockId.trim()
+        if (cleanId.isEmpty()) return@withContext emptyList()
+
+        val responseText = executeGet(
+            config = normalized,
+            pathSegments = listOf("blocks", "search"),
+            queryParams = mapOf(
+                "blockId" to cleanId,
+                "pattern" to pattern
+            )
+        )
+        json.decodeFromString<BlockSearchResponse>(responseText).items
     }
 
     private fun fetchBlockInternal(
@@ -182,6 +349,14 @@ class CraftApiClient(
             ignoreUnknownKeys = true
             isLenient = true
             encodeDefaults = true
+        }
+
+        @OptIn(ExperimentalSerializationApi::class)
+        fun defaultUpdateJson(): Json = Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+            encodeDefaults = false
+            explicitNulls = false
         }
     }
 }
