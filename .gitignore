@@ -1,0 +1,25 @@
+# Gradle & Android
+.gradle/
+build/
+*/build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.iml
+.idea/
+.cxx/
+captures/
+.externalNativeBuild/
+
+# Keystores & local secrets
+*.jks
+*.keystore
+local.craft.properties
+.env
+.env.*
+
+# macOS
+.DS_Store

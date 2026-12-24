@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Craft Companion</string>
+    <string name="quick_capture_label">极速记录</string>
+    <string name="quick_capture_shortcut_label">Craft 速记</string>
+    <string name="quick_capture_shortcut_long">极速写入 Craft Inbox</string>
+    <string name="share_to_craft_inbox">发送到 Craft Inbox</string>
+</resources>

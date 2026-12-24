@@ -1,0 +1,5 @@
+# 复制为 local.craft.properties（已被 .gitignore 忽略）并填入你轮换后的真实配置
+# 切勿将真实 URL / Token 提交到 Git 或粘贴到聊天会话中
+craft.baseUrl=https://connect.craft.do/links/<your-link-id>/api/v1
+craft.token=pdk_<your-rotated-token>
+craft.inboxDocId=<your-inbox-doc-id>
