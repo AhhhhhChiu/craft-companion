@@ -1,9 +1,24 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+}
+
+val localCraftProps = Properties().apply {
+    val file = rootProject.file("local.craft.properties")
+    if (file.isFile) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun craftPropLiteral(key: String): String {
+    val raw = localCraftProps.getProperty(key, "").trim()
+    val escaped = raw.replace("\\", "\\\\").replace("\"", "\\\"")
+    return "\"$escaped\""
 }
 
 android {
@@ -24,6 +39,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            buildConfigField("String", "DEFAULT_CRAFT_BASE_URL", "\"\"")
+            buildConfigField("String", "DEFAULT_CRAFT_TOKEN", "\"\"")
+            buildConfigField("String", "DEFAULT_CRAFT_INBOX_DOC_ID", "\"\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -31,6 +49,9 @@ android {
         }
         debug {
             versionNameSuffix = "-debug"
+            buildConfigField("String", "DEFAULT_CRAFT_BASE_URL", craftPropLiteral("craft.baseUrl"))
+            buildConfigField("String", "DEFAULT_CRAFT_TOKEN", craftPropLiteral("craft.token"))
+            buildConfigField("String", "DEFAULT_CRAFT_INBOX_DOC_ID", craftPropLiteral("craft.inboxDocId"))
         }
     }
 
@@ -79,6 +100,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.haze)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

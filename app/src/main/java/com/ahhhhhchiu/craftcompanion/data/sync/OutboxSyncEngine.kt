@@ -42,7 +42,8 @@ class OutboxSyncEngine(
     private val api: CraftApi,
     private val configProvider: suspend () -> CraftConfig,
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
-    private val maxAutoRetries: Int = 8
+    private val maxAutoRetries: Int = 8,
+    private val onBeforeMarkSynced: suspend (pageId: String) -> Unit = {}
 ) {
     private val syncMutex = Mutex()
 
@@ -74,6 +75,8 @@ class OutboxSyncEngine(
                     pageId = targetPageId,
                     markdown = item.markdown
                 )
+                // 先静默拉取最新文档落盘缓存，再标记已同步，彻底消灭条目“先消失再闪现”的竞态
+                runCatching { onBeforeMarkSynced(targetPageId) }
                 store.markSynced(item.id)
                 syncedCount++
             } catch (e: CraftApiException) {

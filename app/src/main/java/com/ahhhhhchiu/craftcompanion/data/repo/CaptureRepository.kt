@@ -11,12 +11,17 @@ import com.ahhhhhchiu.craftcompanion.data.local.OutboxDao
 import com.ahhhhhchiu.craftcompanion.data.local.OutboxItemEntity
 import com.ahhhhhchiu.craftcompanion.data.local.OutboxStatus
 import com.ahhhhhchiu.craftcompanion.data.local.SettingsStore
+import com.ahhhhhchiu.craftcompanion.data.local.ThemeMode
+import com.ahhhhhchiu.craftcompanion.data.local.UiPreferences
 import com.ahhhhhchiu.craftcompanion.data.sync.OutboxSyncEngine
 import com.ahhhhhchiu.craftcompanion.data.sync.OutboxSyncWorker
 import com.ahhhhhchiu.craftcompanion.data.sync.SyncOutcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
@@ -33,8 +38,12 @@ class CaptureRepository(
     private val json: Json
 ) {
     val configFlow: Flow<CraftConfig> = settingsStore.configFlow
+    val uiPrefsFlow: Flow<UiPreferences> = settingsStore.uiPrefsFlow
     val activeOutboxFlow: Flow<List<OutboxItemEntity>> = outboxDao.observeActive()
     val allOutboxFlow: Flow<List<OutboxItemEntity>> = outboxDao.observeAll()
+
+    private val _isSyncing = MutableStateFlow(false)
+    val isSyncingFlow: StateFlow<Boolean> = _isSyncing.asStateFlow()
 
     fun observeCachedBlock(docId: String): Flow<CraftBlock?> =
         cachedDocDao.observeDoc(docId).map { entity ->
@@ -45,6 +54,14 @@ class CaptureRepository(
 
     suspend fun saveConfig(config: CraftConfig) {
         settingsStore.saveConfig(config)
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        settingsStore.setThemeMode(mode)
+    }
+
+    suspend fun setLiquidGlassEnabled(enabled: Boolean) {
+        settingsStore.setLiquidGlassEnabled(enabled)
     }
 
     suspend fun testConnection(config: CraftConfig): Result<ConnectionTestResult> = runCatching {
@@ -92,11 +109,14 @@ class CaptureRepository(
 
     fun triggerImmediateSync() {
         appScope.launch(Dispatchers.IO) {
-            val outcome = syncEngine.drainPending()
-            if (outcome is SyncOutcome.Completed && outcome.syncedCount > 0) {
-                refreshInbox()
-            } else if (outcome is SyncOutcome.RetryLater) {
-                OutboxSyncWorker.schedule(appContext, replaceExisting = true)
+            _isSyncing.value = true
+            try {
+                val outcome = syncEngine.drainPending()
+                if (outcome is SyncOutcome.RetryLater) {
+                    OutboxSyncWorker.schedule(appContext, replaceExisting = true)
+                }
+            } finally {
+                _isSyncing.value = false
             }
         }
     }

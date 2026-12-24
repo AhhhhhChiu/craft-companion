@@ -6,9 +6,26 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,27 +45,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Inbox
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,21 +69,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ahhhhhchiu.craftcompanion.CraftCompanionApp
-import com.ahhhhhchiu.craftcompanion.data.api.CraftBlock
 import com.ahhhhhchiu.craftcompanion.data.api.CraftConfig
 import com.ahhhhhchiu.craftcompanion.data.local.OutboxItemEntity
 import com.ahhhhhchiu.craftcompanion.data.local.OutboxStatus
+import com.ahhhhhchiu.craftcompanion.data.local.ThemeMode
+import com.ahhhhhchiu.craftcompanion.data.local.UiPreferences
+import com.ahhhhhchiu.craftcompanion.data.repo.CaptureFormatter
 import com.ahhhhhchiu.craftcompanion.data.repo.CaptureRepository
 import com.ahhhhhchiu.craftcompanion.ui.capture.QuickCaptureActivity
+import com.ahhhhhchiu.craftcompanion.ui.components.CraftBottomNavBar
+import com.ahhhhhchiu.craftcompanion.ui.components.CraftLogoBadge
+import com.ahhhhhchiu.craftcompanion.ui.components.McRefreshIndicator
 import com.ahhhhhchiu.craftcompanion.ui.settings.SettingsScreen
 import com.ahhhhhchiu.craftcompanion.ui.theme.CraftCompanionTheme
-import com.ahhhhhchiu.craftcompanion.ui.theme.LinearPalette
+import com.ahhhhhchiu.craftcompanion.ui.theme.CraftTheme
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
@@ -82,19 +106,37 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        )
+        enableEdgeToEdge()
 
         val repo = (application as CraftCompanionApp).container.captureRepository
         val startOnSettings = intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true
 
         setContent {
-            CraftCompanionTheme {
+            val uiPrefs by repo.uiPrefsFlow.collectAsStateWithLifecycle(initialValue = UiPreferences())
+            val systemDark = isSystemInDarkTheme()
+            val isDark = when (uiPrefs.themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+
+            LaunchedEffect(isDark) {
+                val style = if (isDark) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT
+                    )
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+
+            CraftCompanionTheme(themeMode = uiPrefs.themeMode) {
                 MainShell(
                     repository = repo,
-                    initialTab = if (startOnSettings) 1 else 0
+                    uiPrefs = uiPrefs,
+                    initialTab = if (startOnSettings) 2 else 0
                 )
             }
         }
@@ -109,145 +151,107 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MainShell(
     repository: CaptureRepository,
+    uiPrefs: UiPreferences,
     initialTab: Int
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val palette = CraftTheme.palette
+    val hazeState = remember { HazeState() }
+
     var selectedTab by remember { mutableIntStateOf(initialTab) }
     var showOutboxSheet by remember { mutableStateOf(false) }
 
     val config by repository.configFlow.collectAsStateWithLifecycle(initialValue = CraftConfig())
     val activeOutbox by repository.activeOutboxFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    Scaffold(
-        containerColor = LinearPalette.Background,
-        topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(LinearPalette.Background)
-                    .statusBarsPadding()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Bolt,
-                            contentDescription = null,
-                            tint = LinearPalette.Accent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (selectedTab == 0) "Inbox 队列" else "设置",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = LinearPalette.TextPrimary
-                        )
-                    }
+    val topTitle = when (selectedTab) {
+        0 -> "Craft Companion"
+        1 -> "文档"
+        else -> "设置"
+    }
 
-                    if (selectedTab == 0 && config.isConfigured) {
-                        IconButton(
-                            onClick = {
-                                scope.launch {
-                                    repository.triggerImmediateSync()
-                                    repository.refreshInbox()
-                                }
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "刷新 Inbox",
-                                tint = LinearPalette.TextSecondary
-                            )
-                        }
-                    }
-                }
-
-                if (activeOutbox.isNotEmpty()) {
-                    OutboxStatusBanner(
-                        items = activeOutbox,
-                        onClick = { showOutboxSheet = true }
-                    )
-                }
-
-                HorizontalDivider(color = LinearPalette.Border, thickness = 0.5.dp)
-            }
-        },
-        bottomBar = {
-            NavigationBar(
-                containerColor = LinearPalette.Surface,
-                tonalElevation = 0.dp,
-                modifier = Modifier.navigationBarsPadding()
-            ) {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Rounded.Inbox, contentDescription = "Inbox") },
-                    label = { Text("Inbox") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = LinearPalette.Accent,
-                        selectedTextColor = LinearPalette.TextPrimary,
-                        unselectedIconColor = LinearPalette.TextMuted,
-                        unselectedTextColor = LinearPalette.TextMuted,
-                        indicatorColor = LinearPalette.AccentSoft
-                    )
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Rounded.Settings, contentDescription = "设置") },
-                    label = { Text("设置") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = LinearPalette.Accent,
-                        selectedTextColor = LinearPalette.TextPrimary,
-                        unselectedIconColor = LinearPalette.TextMuted,
-                        unselectedTextColor = LinearPalette.TextMuted,
-                        indicatorColor = LinearPalette.AccentSoft
-                    )
-                )
-            }
-        },
-        floatingActionButton = {
-            if (selectedTab == 0) {
-                FloatingActionButton(
-                    onClick = {
-                        context.startActivity(Intent(context, QuickCaptureActivity::class.java))
-                    },
-                    containerColor = LinearPalette.Accent,
-                    contentColor = Color(0xFF0B0C10),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "极速记录")
-                }
-            }
-        }
-    ) { innerPadding ->
-        Box(
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.canvas)
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .hazeSource(state = hazeState)
         ) {
-            when (selectedTab) {
-                0 -> InboxScreen(
-                    repository = repository,
-                    config = config,
-                    activeOutbox = activeOutbox,
-                    onGoToSettings = { selectedTab = 1 }
+            // 极简顶栏（固定 44dp 高度，3 个 Tab 像素级等高，刷新已改为下拉彩蛋）
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .height(44.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CraftLogoBadge()
+                Text(
+                    text = topTitle,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = palette.textPrimary
                 )
-                1 -> SettingsScreen(repository = repository)
+            }
+
+            // Tab 丝滑交叉淡入切换
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(durationMillis = 190)) togetherWith
+                        fadeOut(animationSpec = tween(durationMillis = 140))
+                },
+                label = "main_tab_transition",
+                modifier = Modifier.weight(1f)
+            ) { tab ->
+                when (tab) {
+                    0 -> InboxPaperScreen(
+                        repository = repository,
+                        config = config,
+                        activeOutbox = activeOutbox,
+                        onOpenOutboxSheet = { showOutboxSheet = true },
+                        onGoToSettings = { selectedTab = 2 }
+                    )
+                    1 -> DocsPlaceholderScreen(
+                        onBackToInbox = { selectedTab = 0 }
+                    )
+                    else -> SettingsScreen(
+                        repository = repository,
+                        uiPrefs = uiPrefs
+                    )
+                }
             }
         }
+
+        // 悬浮液态玻璃底栏（支持凸透镜放大与光学折射拖动）
+        CraftBottomNavBar(
+            selectedTab = selectedTab,
+            onSelectTab = { selectedTab = it },
+            onQuickCapture = {
+                context.startActivity(
+                    Intent(context, QuickCaptureActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                    }
+                )
+            },
+            hazeState = hazeState,
+            liquidGlassEnabled = uiPrefs.liquidGlassEnabled,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+        )
     }
 
     if (showOutboxSheet) {
         ModalBottomSheet(
             onDismissRequest = { showOutboxSheet = false },
-            containerColor = LinearPalette.Surface
+            containerColor = palette.paper,
+            contentColor = palette.textPrimary
         ) {
             OutboxDetailSheet(
                 items = activeOutbox,
@@ -259,25 +263,484 @@ private fun MainShell(
     }
 }
 
+private data class DisplayInboxEntry(
+    val key: String,
+    val markdown: String,
+    val isPending: Boolean,
+    val isFailed: Boolean
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InboxPaperScreen(
+    repository: CaptureRepository,
+    config: CraftConfig,
+    activeOutbox: List<OutboxItemEntity>,
+    onOpenOutboxSheet: () -> Unit,
+    onGoToSettings: () -> Unit
+) {
+    val palette = CraftTheme.palette
+    val scope = rememberCoroutineScope()
+    val pullState = rememberPullToRefreshState()
+    var isRefreshing by remember { mutableStateOf(false) }
+
+    val blockFlow = remember(config.inboxDocId) {
+        if (config.inboxDocId.isBlank()) flowOf(null)
+        else repository.observeCachedBlock(config.inboxDocId)
+    }
+    val cachedBlock by blockFlow.collectAsStateWithLifecycle(initialValue = null)
+    var refreshError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(config.baseUrl, config.token, config.inboxDocId) {
+        if (config.isConfigured) {
+            repository.triggerImmediateSync()
+            refreshError = repository.refreshInbox().exceptionOrNull()?.message
+        }
+    }
+
+    if (!config.isConfigured) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(bottom = 96.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            PaperCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "尚未连接 Craft 空间",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = "前往设置填入 Craft API Base URL、Token 与默认 Inbox ID，即可开启极速采集与离线同步。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(palette.coreBg)
+                            .clickable(onClick = onGoToSettings)
+                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = "前往设置",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.coreFg
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val allRemoteBlocks = remember(cachedBlock) {
+        cachedBlock?.content.orEmpty().filter { it.markdown.isNotBlank() }
+    }
+    val callouts = remember(allRemoteBlocks) {
+        allRemoteBlocks.filter { it.decorations.contains("callout") }
+    }
+    val remoteEntries = remember(allRemoteBlocks) {
+        allRemoteBlocks.filterNot { it.decorations.contains("callout") }
+    }
+
+    val mergedEntries = remember(remoteEntries, activeOutbox) {
+        val remoteNormalizedSet = remoteEntries.map { it.markdown.trim() }.toSet()
+        val list = mutableListOf<DisplayInboxEntry>()
+        remoteEntries.forEach { block ->
+            list += DisplayInboxEntry(
+                key = "remote_${block.id}",
+                markdown = block.markdown,
+                isPending = false,
+                isFailed = false
+            )
+        }
+        activeOutbox.forEach { item ->
+            val trimmed = item.markdown.trim()
+            if (trimmed !in remoteNormalizedSet || item.status == OutboxStatus.FAILED) {
+                list += DisplayInboxEntry(
+                    key = "outbox_${item.id}",
+                    markdown = item.markdown,
+                    isPending = item.status != OutboxStatus.FAILED,
+                    isFailed = item.status == OutboxStatus.FAILED
+                )
+            }
+        }
+        list
+    }
+
+    val stalledOrFailed = remember(activeOutbox) {
+        activeOutbox.filter { it.status == OutboxStatus.FAILED || it.retryCount > 0 }
+    }
+
+    val maxGapDp = 62.dp
+    val rawPull = if (isRefreshing) 1f else pullState.distanceFraction.coerceIn(0f, 1.25f)
+    val smoothPull by animateFloatAsState(
+        targetValue = rawPull,
+        animationSpec = if (rawPull > 0f && !isRefreshing) {
+            spring(dampingRatio = 1f, stiffness = 2000f)
+        } else {
+            spring(dampingRatio = 0.82f, stiffness = 360f)
+        },
+        label = "inbox_pull_gap"
+    )
+    val gapHeightDp = maxGapDp * smoothPull
+    val contentOffsetPx = with(LocalDensity.current) { gapHeightDp.toPx() }
+
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            if (isRefreshing) return@PullToRefreshBox
+            scope.launch {
+                isRefreshing = true
+                try {
+                    repository.triggerImmediateSync()
+                    // 确保至少展示 780ms 完整红盒薯条波浪蹦跶动画
+                    val result = coroutineScope {
+                        val refreshJob = async { repository.refreshInbox() }
+                        delay(780)
+                        refreshJob.await()
+                    }
+                    refreshError = result.exceptionOrNull()?.message
+                } finally {
+                    isRefreshing = false
+                }
+            }
+        },
+        state = pullState,
+        indicator = {
+            McRefreshIndicator(
+                pullFraction = smoothPull,
+                isRefreshing = isRefreshing,
+                gapHeightDp = gapHeightDp,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+        },
+        modifier = Modifier.fillMaxSize()
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationY = contentOffsetPx
+                },
+            contentPadding = PaddingValues(
+                start = 14.dp,
+                end = 14.dp,
+                top = 4.dp,
+                bottom = 112.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item(key = "outbox_banner_slot") {
+                AnimatedVisibility(
+                    visible = stalledOrFailed.isNotEmpty(),
+                    enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 400f)) + fadeIn(),
+                    exit = shrinkVertically(tween(180)) + fadeOut(tween(150))
+                ) {
+                    OutboxStatusBanner(
+                        items = stalledOrFailed,
+                        onClick = onOpenOutboxSheet
+                    )
+                }
+            }
+
+            refreshError?.let { err ->
+                item(key = "refresh_error") {
+                    Text(
+                        text = "离线缓存视图（$err）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
+                }
+            }
+
+            item(key = "inbox_paper_card") {
+                PaperCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(text = "🗂", fontSize = 16.sp)
+                                Text(
+                                    text = cachedBlock?.markdown?.removePrefix("🗂")?.trim()?.ifBlank { "Inbox" }
+                                        ?: "Inbox",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = palette.textPrimary
+                                )
+                            }
+                            Text(
+                                text = "${mergedEntries.size} 条",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted
+                            )
+                        }
+
+                        callouts.forEach { callout ->
+                            val text = callout.markdown
+                                .removePrefix("<callout>")
+                                .removeSuffix("</callout>")
+                                .trim()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(palette.callout)
+                                    .padding(horizontal = 14.dp, vertical = 11.dp)
+                            ) {
+                                Text(
+                                    text = text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textSecondary
+                                )
+                            }
+                        }
+
+                        if (mergedEntries.isEmpty()) {
+                            Text(
+                                text = "Inbox 目前很干净。点右下角 +、桌面「Craft 速记」图标或下拉控制中心磁贴，随时记录想法。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textSecondary,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                mergedEntries.forEach { entry ->
+                                    UnifiedInboxEntryRow(
+                                        entry = entry,
+                                        onFailedClick = onOpenOutboxSheet
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnifiedInboxEntryRow(
+    entry: DisplayInboxEntry,
+    onFailedClick: () -> Unit
+) {
+    val palette = CraftTheme.palette
+    val parsed = remember(entry.markdown) { CaptureFormatter.parseEntry(entry.markdown) }
+
+    val pulseTransition = rememberInfiniteTransition(label = "entry_sync_pulse")
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 760),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "entry_dot_alpha"
+    )
+
+    val dotTargetColor = when {
+        entry.isFailed -> palette.error
+        entry.isPending -> palette.accent
+        else -> palette.textMuted
+    }
+    val dotColor by animateColorAsState(
+        targetValue = dotTargetColor,
+        animationSpec = tween(durationMillis = 280),
+        label = "entry_dot_color"
+    )
+    val textAlpha by animateFloatAsState(
+        targetValue = if (entry.isPending) 0.72f else 1f,
+        animationSpec = tween(durationMillis = 260),
+        label = "entry_text_alpha"
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (entry.isFailed) {
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onFailedClick)
+                } else {
+                    Modifier
+                }
+            ),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .size(5.dp)
+                .graphicsLayer {
+                    alpha = if (entry.isPending) pulseAlpha else 1f
+                }
+                .clip(CircleShape)
+                .background(dotColor)
+        )
+
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                parsed.dateBadge?.let { badge ->
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = palette.textSecondary,
+                        modifier = Modifier
+                            .padding(top = 1.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(palette.callout)
+                            .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                    )
+                }
+                Text(
+                    text = parsed.body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textPrimary.copy(alpha = textAlpha)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = entry.isFailed,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Text(
+                    text = "同步失败 · 点击重试",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.error,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DocsPlaceholderScreen(onBackToInbox: () -> Unit) {
+    val palette = CraftTheme.palette
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            PaperCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.callout),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Description,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Text(
+                        text = "文档库",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = "常用活文档置顶、全局检索与离线只读阅读即将上线。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    TextButton(
+                        onClick = onBackToInbox,
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "← 返回 Inbox 队列",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.accent
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaperCard(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val palette = CraftTheme.palette
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier = modifier
+            .shadow(
+                elevation = if (palette.isDark) 4.dp else 6.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.25f else 0.04f),
+                spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.25f else 0.06f)
+            )
+            .clip(shape)
+            .background(palette.paper)
+            .border(0.6.dp, palette.border, shape)
+    ) {
+        content()
+    }
+}
+
 @Composable
 private fun OutboxStatusBanner(
     items: List<OutboxItemEntity>,
     onClick: () -> Unit
 ) {
+    val palette = CraftTheme.palette
     val failedCount = items.count { it.status == OutboxStatus.FAILED }
     val pendingCount = items.size - failedCount
     val isError = failedCount > 0
-    val accent = if (isError) LinearPalette.Error else LinearPalette.Warning
-    val bg = if (isError) Color(0x1AEF5350) else Color(0x1AF5A623)
+    val accent = if (isError) palette.error else palette.warning
+    val bg = if (isError) palette.errorSoft else palette.warningSoft
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(bg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -296,7 +759,8 @@ private fun OutboxStatusBanner(
                     if (failedCount > 0) append("失败 $failedCount 条")
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = accent
+                color = accent,
+                fontWeight = FontWeight.Medium
             )
         }
         Text(
@@ -308,221 +772,19 @@ private fun OutboxStatusBanner(
 }
 
 @Composable
-private fun InboxScreen(
-    repository: CaptureRepository,
-    config: CraftConfig,
-    activeOutbox: List<OutboxItemEntity>,
-    onGoToSettings: () -> Unit
-) {
-    val blockFlow = remember(config.inboxDocId) {
-        if (config.inboxDocId.isBlank()) flowOf(null)
-        else repository.observeCachedBlock(config.inboxDocId)
-    }
-    val cachedBlock by blockFlow.collectAsStateWithLifecycle(initialValue = null)
-    var refreshError by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(config.baseUrl, config.token, config.inboxDocId) {
-        if (config.isConfigured) {
-            repository.triggerImmediateSync()
-            refreshError = repository.refreshInbox().exceptionOrNull()?.message
-        }
-    }
-
-    if (!config.isConfigured) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "尚未连接 Craft 空间",
-                style = MaterialTheme.typography.titleMedium,
-                color = LinearPalette.TextPrimary
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "先在设置页填入 Craft API Base URL、Token 与默认 Inbox ID，即可开启 3 秒极速采集与离线同步。",
-                style = MaterialTheme.typography.bodySmall,
-                color = LinearPalette.TextSecondary
-            )
-            Spacer(Modifier.height(16.dp))
-            Surface(
-                onClick = onGoToSettings,
-                shape = RoundedCornerShape(10.dp),
-                color = LinearPalette.Accent
-            ) {
-                Text(
-                    text = "前往设置",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF0B0C10),
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
-                )
-            }
-        }
-        return
-    }
-
-    val remoteBlocks = remember(cachedBlock) {
-        cachedBlock?.content.orEmpty().filter { it.markdown.isNotBlank() }
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        refreshError?.let { err ->
-            item(key = "refresh_error") {
-                Text(
-                    text = "离线缓存视图（刷新失败：$err）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LinearPalette.TextMuted,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
-            }
-        }
-
-        if (activeOutbox.isNotEmpty()) {
-            item(key = "section_outbox") {
-                Text(
-                    text = "本地队列（待同步）",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = LinearPalette.TextSecondary,
-                    modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
-                )
-            }
-            items(activeOutbox, key = { "outbox_${it.id}" }) { item ->
-                OutboxItemCard(item)
-            }
-        }
-
-        item(key = "section_remote") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = if (activeOutbox.isNotEmpty()) 10.dp else 0.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = cachedBlock?.markdown?.ifBlank { "Inbox" } ?: "Inbox",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = LinearPalette.TextSecondary
-                )
-                Text(
-                    text = "${remoteBlocks.size} 条",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LinearPalette.TextMuted
-                )
-            }
-        }
-
-        if (remoteBlocks.isEmpty()) {
-            item(key = "empty_remote") {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = LinearPalette.Surface,
-                    border = BorderStroke(1.dp, LinearPalette.Border),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Inbox 目前很干净。点右下角 +、桌面「Craft 速记」图标或下拉状态栏磁贴，随时记录想法。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LinearPalette.TextSecondary,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-            }
-        } else {
-            items(remoteBlocks, key = { it.id }) { block ->
-                InboxBlockCard(block)
-            }
-        }
-    }
-}
-
-@Composable
-private fun OutboxItemCard(item: OutboxItemEntity) {
-    val isFailed = item.status == OutboxStatus.FAILED
-    val dotColor = if (isFailed) LinearPalette.Error else LinearPalette.Warning
-
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = LinearPalette.SurfaceElevated,
-        border = BorderStroke(1.dp, LinearPalette.Border),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(dotColor)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = item.markdown,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LinearPalette.TextPrimary,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            item.lastError?.takeIf { it.isNotBlank() }?.let { err ->
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LinearPalette.Error,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun InboxBlockCard(block: CraftBlock) {
-    val isCallout = block.decorations.contains("callout")
-    val displayText = block.markdown
-        .removePrefix("<callout>")
-        .removeSuffix("</callout>")
-        .trim()
-
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = if (isCallout) Color(0x147E86FF) else LinearPalette.Surface,
-        border = BorderStroke(
-            1.dp,
-            if (isCallout) Color(0x387E86FF) else LinearPalette.Border
-        ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = displayText,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (isCallout) LinearPalette.TextSecondary else LinearPalette.TextPrimary,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp)
-        )
-    }
-}
-
-@Composable
 private fun OutboxDetailSheet(
     items: List<OutboxItemEntity>,
     onRetryAll: () -> Unit,
     onRetryItem: (Long) -> Unit,
     onDeleteItem: (Long) -> Unit
 ) {
+    val palette = CraftTheme.palette
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -530,19 +792,19 @@ private fun OutboxDetailSheet(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "离线发件箱 (${items.size})",
+                text = "待同步 (${items.size})",
                 style = MaterialTheme.typography.titleMedium,
-                color = LinearPalette.TextPrimary
+                color = palette.textPrimary
             )
             TextButton(onClick = onRetryAll) {
                 Icon(
                     imageVector = Icons.Rounded.Sync,
                     contentDescription = null,
-                    tint = LinearPalette.Accent,
+                    tint = palette.accent,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("全部重试", color = LinearPalette.Accent)
+                Text("全部重试", color = palette.accent)
             }
         }
 
@@ -554,31 +816,34 @@ private fun OutboxDetailSheet(
         ) {
             items(items, key = { it.id }) { item ->
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = LinearPalette.SurfaceElevated,
-                    border = BorderStroke(1.dp, LinearPalette.Border),
+                    shape = RoundedCornerShape(14.dp),
+                    color = palette.callout,
+                    border = BorderStroke(0.5.dp, palette.divider),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(horizontal = 13.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = item.markdown,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = LinearPalette.TextPrimary,
+                                color = palette.textPrimary,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "状态：${item.status} · 重试 ${item.retryCount} 次" +
-                                    (item.lastError?.let { " · $it" } ?: ""),
+                                text = if (item.status == OutboxStatus.FAILED) {
+                                    "同步失败" + (item.lastError?.let { " · $it" } ?: "")
+                                } else {
+                                    "等待网络恢复 · 已重试 ${item.retryCount} 次"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (item.status == OutboxStatus.FAILED) LinearPalette.Error else LinearPalette.TextMuted,
+                                color = if (item.status == OutboxStatus.FAILED) palette.error else palette.textMuted,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -587,14 +852,14 @@ private fun OutboxDetailSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Sync,
                                 contentDescription = "重试",
-                                tint = LinearPalette.Accent
+                                tint = palette.accent
                             )
                         }
                         IconButton(onClick = { onDeleteItem(item.id) }) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
                                 contentDescription = "删除",
-                                tint = LinearPalette.TextMuted
+                                tint = palette.textMuted
                             )
                         }
                     }

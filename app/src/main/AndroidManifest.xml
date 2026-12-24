@@ -43,13 +43,21 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.capture.QuickCaptureEntryActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity="com.ahhhhhchiu.craftcompanion.capture"
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <activity-alias
             android:name=".QuickCaptureLauncherAlias"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_capture"
             android:label="@string/quick_capture_shortcut_label"
             android:roundIcon="@mipmap/ic_launcher_capture"
-            android:targetActivity=".ui.capture.QuickCaptureActivity">
+            android:targetActivity=".ui.capture.QuickCaptureEntryActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

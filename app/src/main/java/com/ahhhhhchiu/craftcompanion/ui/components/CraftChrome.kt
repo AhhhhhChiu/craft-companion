@@ -1,0 +1,941 @@
+package com.ahhhhhchiu.craftcompanion.ui.components
+
+import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.ahhhhhchiu.craftcompanion.ui.theme.CraftTheme
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.roundToInt
+import kotlin.math.sign
+
+private data class NavSlot(
+    val icon: ImageVector,
+    val contentDescription: String
+)
+
+private val CraftNavSlots = listOf(
+    NavSlot(Icons.Outlined.Inbox, "Inbox"),
+    NavSlot(Icons.Outlined.Description, "文档"),
+    NavSlot(Icons.Outlined.Settings, "设置")
+)
+
+/**
+ * 纯 Compose Canvas 原生矢量直绘的顶栏 Craft Logo（26dp，无二次缩放、无微型文字脚标），
+ * 1:1 复刻官方四象限渐变与浅粉→冰蓝底色，在任意 DPI 下像素级锐利。
+ */
+@Composable
+fun CraftLogoBadge(modifier: Modifier = Modifier) {
+    val palette = CraftTheme.palette
+    val shape = RoundedCornerShape(7.5.dp)
+
+    Box(
+        modifier = modifier
+            .size(26.dp)
+            .shadow(
+                elevation = 2.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = 0.08f),
+                spotColor = Color.Black.copy(alpha = 0.10f)
+            )
+            .clip(shape)
+            .border(
+                width = 0.5.dp,
+                color = Color.Black.copy(alpha = if (palette.isDark) 0.28f else 0.08f),
+                shape = shape
+            )
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val cx = w * 0.5f
+            val cy = h * 0.5f
+            val r = minOf(w, h) * 0.295f
+            val gap = minOf(w, h) * 0.06f
+            val halfGap = gap * 0.5f
+
+            // 背景：官方 1 号淡粉 → 淡冰蓝对角渐变
+            drawRect(
+                brush = Brush.linearGradient(
+                    0f to Color(0xFFFFF7FF),
+                    0.52f to Color(0xFFF6F7FC),
+                    1f to Color(0xFFDDEAFF),
+                    start = Offset.Zero,
+                    end = Offset(w, h)
+                )
+            )
+
+            // 左上象限：亮粉紫 1/4 圆弧
+            val tlX = cx - halfGap
+            val tlY = cy - halfGap
+            val tlPath = Path().apply {
+                moveTo(tlX - r, tlY)
+                arcTo(
+                    rect = Rect(tlX - r, tlY - r, tlX + r, tlY + r),
+                    startAngleDegrees = 180f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false
+                )
+                lineTo(tlX, tlY)
+                close()
+            }
+            drawPath(
+                path = tlPath,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFFFF7EF5), Color(0xFFDF37F5)),
+                    start = Offset(tlX - r, tlY - r),
+                    end = Offset(tlX, tlY)
+                )
+            )
+
+            // 右上象限：电光天蓝 K 翼
+            val trX = cx + halfGap
+            val trBottomY = cy - halfGap
+            val trCenterY = trBottomY - r
+            val trPath = Path().apply {
+                moveTo(trX, trCenterY)
+                lineTo(trX + r, trCenterY)
+                arcTo(
+                    rect = Rect(trX - r, trCenterY - r, trX + r, trBottomY),
+                    startAngleDegrees = 0f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false
+                )
+                close()
+            }
+            drawPath(
+                path = trPath,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFF35BCFF), Color(0xFF0A7BFF)),
+                    start = Offset(trX + r, trCenterY),
+                    end = Offset(trX, trBottomY)
+                )
+            )
+
+            // 左下象限：靛蓝 → 深藏青
+            val blX = cx - halfGap
+            val blY = cy + halfGap
+            val blPath = Path().apply {
+                moveTo(blX - r, blY)
+                lineTo(blX, blY)
+                lineTo(blX, blY + r)
+                arcTo(
+                    rect = Rect(blX - r, blY - r, blX + r, blY + r),
+                    startAngleDegrees = 90f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false
+                )
+                close()
+            }
+            drawPath(
+                path = blPath,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFF5B5FA8), Color(0xFF172A57)),
+                    start = Offset(blX - r * 0.9f, blY),
+                    end = Offset(blX - r * 0.35f, blY + r)
+                )
+            )
+
+            // 右下象限：深海蓝 → 深藏青
+            val brX = cx + halfGap
+            val brTopY = cy + halfGap
+            val brCenterY = brTopY + r
+            val brPath = Path().apply {
+                moveTo(brX, brTopY)
+                arcTo(
+                    rect = Rect(brX - r, brTopY, brX + r, brCenterY + r),
+                    startAngleDegrees = 270f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false
+                )
+                lineTo(brX, brCenterY)
+                close()
+            }
+            drawPath(
+                path = brPath,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFF274E8E), Color(0xFF13254B)),
+                    start = Offset(brX + r, brCenterY),
+                    end = Offset(brX, brTopY)
+                )
+            )
+        }
+    }
+}
+
+/**
+ * 与 prism_ui navigation_dock.dart 对齐的橡皮筋阻尼函数：
+ * 越过边界时按 1 - 1 / (1 + x/limit * c) 平滑衰减。
+ */
+private fun rubberBand(overshoot: Float, limit: Float): Float {
+    if (overshoot == 0f || limit <= 0f) return 0f
+    val c = 0.55f
+    val absOver = abs(overshoot)
+    val result = (1f - 1f / (absOver * c / limit + 1f)) * limit
+    return result * sign(overshoot)
+}
+
+/**
+ * 底部悬浮导航栏（1:1 参照 FlClash prism_ui 液态玻璃三层光学架构 + 果冻物理引擎）：
+ * - Layer 0：玻璃胶囊底座（Haze 背景模糊 + AGSL 弧面折射、上下高光、暗边与触摸内光晕）
+ * - Layer 1：静止态柔底胶囊（抬升时淡出，交给透明玻璃水滴壳接管）
+ * - Layer 2：外层未选中单色图标（精确 ClipOp.Difference 抠除 lensRect 覆盖区域，零重影）
+ * - Layer 3：浮起透明玻璃水滴壳（允许超出底栏上下左右边界 6dp，带外凸折射、RGB 色散与 iOS 27 上下高光）
+ * - Layer 4：透镜内放大（1.16×）高亮图标（独立容器套用 LENS_CONTENT_AGSL 真实弧面弯曲与色散）
+ */
+@Composable
+fun CraftBottomNavBar(
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit,
+    onQuickCapture: () -> Unit,
+    hazeState: HazeState,
+    liquidGlassEnabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val palette = CraftTheme.palette
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val currentSelectedTab by rememberUpdatedState(selectedTab)
+    val currentOnSelectTab by rememberUpdatedState(onSelectTab)
+
+    val isApi33 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val pillShader = if (liquidGlassEnabled && isApi33) {
+        rememberLiquidGlassShader(LiquidGlassShaders.PILL_GLASS_AGSL)
+    } else null
+    val raisedLensShader = if (liquidGlassEnabled && isApi33) {
+        rememberLiquidGlassShader(LiquidGlassShaders.RAISED_LENS_AGSL)
+    } else null
+    val lensContentShader = if (liquidGlassEnabled && isApi33) {
+        rememberLiquidGlassShader(LiquidGlassShaders.LENS_CONTENT_AGSL)
+    } else null
+
+    val pillWidthDp = 212.dp
+    val barHeightDp = 52.dp
+    val innerPaddingDp = 4.dp
+    val lensGrowthDp = 6.dp
+    val maxOverdragPx = with(density) { 10.dp.toPx() }
+    val pullLimitPx = with(density) { 46.dp.toPx() }
+    val maxParallaxPx = with(density) { 3.dp.toPx() }
+    val glowRadiusPx = with(density) { 32.dp.toPx() }
+
+    val densityPx = density.density
+    val pillWidthPx = with(density) { pillWidthDp.toPx() }
+    val barHeightPx = with(density) { barHeightDp.toPx() }
+    val innerPaddingPx = with(density) { innerPaddingDp.toPx() }
+    val lensGrowthPx = with(density) { lensGrowthDp.toPx() }
+    val slotWidthPx = (pillWidthPx - innerPaddingPx * 2f) / CraftNavSlots.size
+    val baseLensHeightPx = barHeightPx - innerPaddingPx * 2f
+
+    // 1:1 复刻 prism_ui 物理状态机（单一状态所有权，彻底消除拖拽/落位竞态）
+    val lensPos = remember { Animatable(selectedTab.toFloat()) }
+    val jelly = remember { Animatable(0f) }
+    val lift = remember { Animatable(0f) }
+    val swell = remember { Animatable(0f) }
+    val overdragPx = remember { Animatable(0f) }
+    val glowStrength = remember { Animatable(0f) }
+
+    var isDragging by remember { mutableStateOf(false) }
+    var dragTargetSlot by remember { mutableFloatStateOf(selectedTab.toFloat()) }
+    var dragOverdragPx by remember { mutableFloatStateOf(0f) }
+    var settleSeq by remember { mutableIntStateOf(0) }
+    var previewIndex by remember { mutableIntStateOf(selectedTab) }
+    var glowX by remember { mutableFloatStateOf(pillWidthPx * 0.5f) }
+    var glowY by remember { mutableFloatStateOf(barHeightPx * 0.5f) }
+
+    val currentIsDragging by rememberUpdatedState(isDragging)
+
+    // 根据 lensPos 的瞬时速度驱动果冻拉压形变（仅在拖动中或明显滑行时更新，避免干扰松手归零）
+    LaunchedEffect(Unit) {
+        var prevPos = lensPos.value
+        var prevVel = 0f
+        var prevTime = System.nanoTime()
+        var jellyJob: Job? = null
+        snapshotFlow { lensPos.value }.collect { pos ->
+            val now = System.nanoTime()
+            val dt = ((now - prevTime) / 1_000_000_000f).coerceIn(0.004f, 0.05f)
+            val vel = (pos - prevPos) / dt // 单位：slots/s
+            val accel = (vel - prevVel) / dt
+            prevPos = pos
+            prevVel = vel
+            prevTime = now
+
+            if (!currentIsDragging && abs(vel) <= 0.35f) {
+                return@collect
+            }
+
+            val speedStretch = (abs(vel) * 0.042f).coerceIn(0f, 0.20f)
+            val brakeSquash = if (vel * accel < -8f) {
+                (-abs(accel) * 0.0018f).coerceIn(-0.15f, 0f)
+            } else {
+                0f
+            }
+            val targetJelly = (speedStretch + brakeSquash).coerceIn(-0.15f, 0.20f)
+            if (abs(targetJelly - jelly.value) > 0.008f) {
+                jellyJob?.cancel()
+                jellyJob = launch {
+                    jelly.animateTo(
+                        targetValue = targetJelly,
+                        animationSpec = spring(stiffness = 140f, dampingRatio = 0.42f)
+                    )
+                }
+            }
+        }
+    }
+
+    // 单一协调器独占管理全部动画：拖拽中实时跟手；松手或 Tab 变更时自动取消拖拽协程并保证落回柔底
+    LaunchedEffect(isDragging, selectedTab, settleSeq) {
+        if (isDragging) {
+            launch {
+                swell.animateTo(1f, spring(stiffness = 311f, dampingRatio = 0.593f))
+            }
+            launch {
+                lift.animateTo(1f, spring(stiffness = 380f, dampingRatio = 0.82f))
+            }
+            launch {
+                glowStrength.animateTo(1f, tween(durationMillis = 120))
+            }
+            launch {
+                var lastNanos = withFrameNanos { it }
+                while (true) {
+                    val nowNanos = withFrameNanos { it }
+                    val dt = ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                    lastNanos = nowNanos
+                    val target = dragTargetSlot
+                    val cur = lensPos.value
+                    val diff = target - cur
+                    if (abs(diff) > 0.0005f) {
+                        val factor = 1f - exp(-34f * dt)
+                        lensPos.snapTo(cur + diff * factor)
+                    }
+                }
+            }
+            launch {
+                snapshotFlow { dragOverdragPx }.collect { over ->
+                    overdragPx.snapTo(over)
+                }
+            }
+        } else {
+            launch {
+                swell.animateTo(0f, spring(stiffness = 311f, dampingRatio = 0.64f))
+            }
+            launch {
+                overdragPx.animateTo(0f, spring(stiffness = 280f, dampingRatio = 0.58f))
+            }
+            launch {
+                glowStrength.animateTo(0f, tween(durationMillis = 320))
+            }
+
+            val target = selectedTab.toFloat()
+            previewIndex = selectedTab
+            val distance = abs(lensPos.value - target)
+            if (distance > 0.02f) {
+                val liftJob = if (lift.value < 0.95f) {
+                    launch {
+                        lift.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(stiffness = 380f, dampingRatio = 0.82f)
+                        )
+                    }
+                } else {
+                    null
+                }
+                val moveJob = launch {
+                    lensPos.animateTo(
+                        targetValue = target,
+                        animationSpec = spring(stiffness = 240f, dampingRatio = 0.72f)
+                    )
+                }
+                // 等待抵达目标（加硬超时保护，杜绝任何情况下永久挂起在玻璃态）
+                withTimeoutOrNull(420L) {
+                    snapshotFlow { abs(lensPos.value - target) }.first { it < 0.08f }
+                }
+                liftJob?.cancel()
+                launch {
+                    lift.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 240)
+                    )
+                }
+                launch {
+                    jelly.animateTo(
+                        targetValue = -0.05f,
+                        animationSpec = spring(stiffness = 180f, dampingRatio = 0.45f)
+                    )
+                    jelly.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(stiffness = 140f, dampingRatio = 0.42f)
+                    )
+                }
+                moveJob.join()
+            } else {
+                lensPos.snapTo(target)
+                launch {
+                    lift.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 240)
+                    )
+                }
+                launch {
+                    jelly.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(stiffness = 140f, dampingRatio = 0.42f)
+                    )
+                }
+            }
+        }
+    }
+
+    // 连续无阶跃视差：不依赖离散 previewIndex，彻底消除跨中线震动瞬间的闪烁位移
+    val dragLagParallax = if (isDragging) {
+        ((dragTargetSlot - lensPos.value) * maxParallaxPx * 1.1f)
+            .coerceIn(-maxParallaxPx, maxParallaxPx)
+    } else {
+        0f
+    }
+    val overdragParallax = (overdragPx.value * 0.25f).coerceIn(-maxParallaxPx, maxParallaxPx)
+    val smoothParallaxPx by animateFloatAsState(
+        targetValue = (dragLagParallax + overdragParallax).coerceIn(-maxParallaxPx, maxParallaxPx),
+        animationSpec = spring(stiffness = 420f, dampingRatio = 0.85f),
+        label = "nav_parallax"
+    )
+
+    // 计算当前实时透镜矩形（坐标系为底栏外层 Box 左上角，允许向外超出边界）
+    val currentLift = lift.value.coerceIn(0f, 1f)
+    val currentJelly = jelly.value.coerceIn(-0.15f, 0.20f)
+    val growth = lensGrowthPx * currentLift
+    val centerPosX = innerPaddingPx + (lensPos.value + 0.5f) * slotWidthPx
+    val centerPosY = barHeightPx * 0.5f
+
+    val rawLensW = slotWidthPx + growth * 2f
+    val rawLensH = baseLensHeightPx + growth * 2f
+    val lensW = (rawLensW * (1f + currentJelly)).coerceAtLeast(slotWidthPx * 0.75f)
+    val lensH = (rawLensH * (1f - currentJelly * 1.35f)).coerceAtLeast(baseLensHeightPx * 0.72f)
+
+    val lensLeft = centerPosX - lensW * 0.5f
+    val lensTop = centerPosY - lensH * 0.5f
+    val lensRect = Rect(lensLeft, lensTop, lensLeft + lensW, lensTop + lensH)
+    val lensCornerRadius = minOf(lensW, lensH) * 0.5f
+    val lensPath = remember(lensLeft, lensTop, lensW, lensH) {
+        Path().apply {
+            addRoundRect(
+                RoundRect(
+                    rect = lensRect,
+                    cornerRadius = CornerRadius(lensCornerRadius, lensCornerRadius)
+                )
+            )
+        }
+    }
+
+    // 整条底栏按压微膨胀 + 超界橡皮筋拉伸变形
+    val pullRatio = (overdragPx.value / maxOverdragPx).coerceIn(-1f, 1f)
+    val barScaleX = 1f + 0.032f * swell.value + abs(pullRatio) * 0.055f
+    val barScaleY = 1f + 0.032f * swell.value - abs(pullRatio) * 0.028f
+    val barTranslateX = overdragPx.value
+
+    val plusInteraction = remember { MutableInteractionSource() }
+    val isPlusPressed by plusInteraction.collectIsPressedAsState()
+    val plusScale by animateFloatAsState(
+        targetValue = if (isPlusPressed) 0.92f else 1f,
+        animationSpec = spring(stiffness = 600f),
+        label = "craft_plus_scale"
+    )
+
+    val pillShadowColor = if (palette.isDark) Color.Black.copy(alpha = 0.42f) else Color(0x220F172A)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // 左侧紧凑液态玻璃胶囊（外层绝不 clip，允许透明水滴透镜上下左右立体浮出）
+        Box(
+            modifier = Modifier
+                .width(pillWidthDp)
+                .height(barHeightDp)
+                .graphicsLayer {
+                    scaleX = barScaleX
+                    scaleY = barScaleY
+                    translationX = barTranslateX
+                }
+                .pointerInput(CraftNavSlots.size) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val velocityTracker = VelocityTracker()
+                        velocityTracker.addPosition(down.uptimeMillis, down.position)
+
+                        fun xToRawSlot(x: Float): Float =
+                            (x - innerPaddingPx - slotWidthPx * 0.5f) / slotWidthPx
+
+                        var finalIdx = currentSelectedTab
+                        var totalDragPx = 0f
+                        var prevX = down.position.x
+
+                        try {
+                            glowX = down.position.x.coerceIn(0f, pillWidthPx)
+                            glowY = down.position.y.coerceIn(0f, barHeightPx)
+
+                            val downRawSlot = xToRawSlot(down.position.x)
+                            val downClamped = downRawSlot.coerceIn(0f, CraftNavSlots.lastIndex.toFloat())
+                            previewIndex = downClamped.roundToInt()
+                            dragTargetSlot = downClamped
+                            dragOverdragPx = 0f
+                            isDragging = true
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+                            var currentPointer = down.id
+
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == currentPointer }
+                                    ?: event.changes.firstOrNull()
+                                    ?: break
+                                currentPointer = change.id
+                                if (!change.pressed) break
+                                change.consume()
+
+                                val curX = change.position.x
+                                totalDragPx += abs(curX - prevX)
+                                prevX = curX
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                                glowX = curX.coerceIn(0f, pillWidthPx)
+                                glowY = change.position.y.coerceIn(0f, barHeightPx)
+
+                                val rawSlot = xToRawSlot(curX)
+                                val clamped = rawSlot.coerceIn(0f, CraftNavSlots.lastIndex.toFloat())
+                                val overshoot = when {
+                                    rawSlot < 0f -> rawSlot * slotWidthPx
+                                    rawSlot > CraftNavSlots.lastIndex -> (rawSlot - CraftNavSlots.lastIndex) * slotWidthPx
+                                    else -> 0f
+                                }
+                                dragTargetSlot = clamped
+                                dragOverdragPx = rubberBand(overshoot, maxOverdragPx)
+
+                                val newIdx = clamped.roundToInt().coerceIn(0, CraftNavSlots.lastIndex)
+                                if (newIdx != previewIndex) {
+                                    previewIndex = newIdx
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
+
+                            // 松手：计算甩动预测（向前 100ms，最多顺势跨 1 格）
+                            val velPxPerSec = velocityTracker.calculateVelocity().x
+                            val projectedSlot = xToRawSlot(prevX + velPxPerSec * 0.10f)
+                                .coerceIn(0f, CraftNavSlots.lastIndex.toFloat())
+                            finalIdx = if (totalDragPx > 12f) {
+                                val projectedIdx = projectedSlot.roundToInt()
+                                projectedIdx.coerceIn(
+                                    (previewIndex - 1).coerceAtLeast(0),
+                                    (previewIndex + 1).coerceAtMost(CraftNavSlots.lastIndex)
+                                )
+                            } else {
+                                previewIndex
+                            }
+                        } finally {
+                            dragOverdragPx = 0f
+                            isDragging = false
+                            settleSeq++
+                        }
+
+                        currentOnSelectTab(finalIdx)
+                    }
+                }
+        ) {
+            // ================= Layer 0：玻璃胶囊底座（独立层，避免 RenderEffect 覆盖 hazeEffect） =================
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(0f)
+                    .shadow(
+                        elevation = if (liquidGlassEnabled) 14.dp else 8.dp,
+                        shape = CircleShape,
+                        ambientColor = pillShadowColor,
+                        spotColor = pillShadowColor
+                    )
+                    .graphicsLayer {
+                        if (liquidGlassEnabled && pillShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            pillShader.setFloatUniform("uSize", pillWidthPx, barHeightPx)
+                            pillShader.setFloatUniform("uDensity", densityPx)
+                            pillShader.setFloatUniform("uIsDark", if (palette.isDark) 1f else 0f)
+                            pillShader.setFloatUniform("uGlow", glowX, glowY, glowStrength.value, glowRadiusPx)
+                            renderEffect = LiquidGlassShaders.createRuntimeShaderEffect(pillShader)
+                        } else {
+                            renderEffect = null
+                        }
+                    }
+            ) {
+                if (liquidGlassEnabled) {
+                    val pillHazeStyle = if (palette.isDark) {
+                        HazeStyle(
+                            backgroundColor = Color(0xFF24242A),
+                            tint = HazeTint(Color(0x8A24242A)),
+                            blurRadius = 15.dp,
+                            noiseFactor = 0.015f
+                        )
+                    } else {
+                        HazeStyle(
+                            backgroundColor = Color(0xFFF6F7FB),
+                            tint = HazeTint(Color(0x8CFFFFFF)),
+                            blurRadius = 15.dp,
+                            noiseFactor = 0.012f
+                        )
+                    }
+                    val fallbackRim = if (palette.isDark) {
+                        Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.08f))
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.92f), Color(0x160F172A))
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .hazeEffect(state = hazeState, style = pillHazeStyle)
+                            .then(
+                                if (pillShader == null) {
+                                    Modifier.border(0.8.dp, fallbackRim, CircleShape)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    )
+                } else {
+                    val solidBg = if (palette.isDark) Color(0xF726262B) else Color(0xF7FFFFFF)
+                    val borderColor = if (palette.isDark) Color.White.copy(alpha = 0.12f) else Color(0x160F172A)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(solidBg)
+                            .border(0.6.dp, borderColor, CircleShape)
+                    )
+                }
+            }
+
+            // ================= Layer 1：静止态柔和底衬（玻璃模式下抬升时淡出） =================
+            val platterAlpha = if (liquidGlassEnabled) 1f - currentLift else 1f
+            if (platterAlpha > 0.01f) {
+                val platterColor = if (palette.isDark) {
+                    Color.White.copy(alpha = 0.13f * platterAlpha)
+                } else {
+                    Color(0xFFE5ECF6).copy(alpha = 0.90f * platterAlpha)
+                }
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = lensRect.left.roundToInt(),
+                                y = lensRect.top.roundToInt()
+                            )
+                        }
+                        .size(
+                            width = with(density) { lensRect.width.toDp() },
+                            height = with(density) { lensRect.height.toDp() }
+                        )
+                        .zIndex(1f)
+                        .clip(CircleShape)
+                        .background(platterColor)
+                )
+            }
+
+            // ================= Layer 2：外层未选中单色图标（抠除 lensRect，确保无缝衔接零重影） =================
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPaddingDp)
+                    .zIndex(2f)
+                    .drawWithContent {
+                        // lensPath 使用外层 Box 坐标，此处已平移 innerPaddingPx
+                        val shiftedPath = Path().apply {
+                            addPath(lensPath, Offset(-innerPaddingPx, -innerPaddingPx))
+                        }
+                        clipPath(shiftedPath, clipOp = ClipOp.Difference) {
+                            this@drawWithContent.drawContent()
+                        }
+                    }
+            ) {
+                CraftNavSlots.forEach { slot ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = slot.icon,
+                            contentDescription = slot.contentDescription,
+                            tint = palette.navInactive,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .graphicsLayer {
+                                    translationX = smoothParallaxPx
+                                }
+                        )
+                    }
+                }
+            }
+
+            // ================= Layer 3：浮起的透明玻璃水滴壳（可超出底栏上下左右边框） =================
+            if (liquidGlassEnabled && currentLift > 0.01f) {
+                val lensWidthDp = with(density) { lensRect.width.toDp() }
+                val lensHeightDp = with(density) { lensRect.height.toDp() }
+
+                // 柔软外投影层（单独一层，避免被 shader 裁切）
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = lensRect.left.roundToInt(),
+                                y = (lensRect.top + with(density) { (6.dp * currentLift).toPx() }).roundToInt()
+                            )
+                        }
+                        .size(width = lensWidthDp, height = lensHeightDp)
+                        .zIndex(2.8f)
+                        .graphicsLayer {
+                            alpha = currentLift
+                        }
+                        .shadow(
+                            elevation = (10f * currentLift).dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.34f else 0.14f),
+                            spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.42f else 0.18f)
+                        )
+                )
+
+                // 外凸玻璃壳层（内层轻量 Haze 采样，外层套用 RAISED_LENS_AGSL）
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = lensRect.left.roundToInt(),
+                                y = lensRect.top.roundToInt()
+                            )
+                        }
+                        .size(width = lensWidthDp, height = lensHeightDp)
+                        .zIndex(3f)
+                        .graphicsLayer {
+                            if (raisedLensShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                raisedLensShader.setFloatUniform("uSize", lensRect.width, lensRect.height)
+                                raisedLensShader.setFloatUniform("uDensity", densityPx)
+                                raisedLensShader.setFloatUniform("uLift", currentLift)
+                                raisedLensShader.setFloatUniform("uIsDark", if (palette.isDark) 1f else 0f)
+                                renderEffect = LiquidGlassShaders.createRuntimeShaderEffect(raisedLensShader)
+                            } else {
+                                renderEffect = null
+                            }
+                        }
+                ) {
+                    val lensHazeStyle = if (palette.isDark) {
+                        HazeStyle(
+                            backgroundColor = Color.Transparent,
+                            tint = HazeTint(Color.White.copy(alpha = 0.04f)),
+                            blurRadius = 2.dp,
+                            noiseFactor = 0f
+                        )
+                    } else {
+                        HazeStyle(
+                            backgroundColor = Color.Transparent,
+                            tint = HazeTint(Color.White.copy(alpha = 0.08f)),
+                            blurRadius = 2.dp,
+                            noiseFactor = 0f
+                        )
+                    }
+                    val fallbackLensRim = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = (if (palette.isDark) 0.44f else 0.88f) * currentLift),
+                            Color.Transparent,
+                            Color.White.copy(alpha = (if (palette.isDark) 0.30f else 0.72f) * currentLift)
+                        )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .hazeEffect(state = hazeState, style = lensHazeStyle)
+                            .then(
+                                if (raisedLensShader == null) {
+                                    Modifier.border(1.dp, fallbackLensRim, CircleShape)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    )
+                }
+            }
+
+            // ================= Layer 4：透镜内放大高亮图标（套用 LENS_CONTENT_AGSL 真实弧面折射色散） =================
+            val lensWidthDp = with(density) { lensRect.width.toDp() }
+            val lensHeightDp = with(density) { lensRect.height.toDp() }
+            val iconMagnify = 1f + 0.16f * currentLift
+
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            x = lensRect.left.roundToInt(),
+                            y = lensRect.top.roundToInt()
+                        )
+                    }
+                    .size(width = lensWidthDp, height = lensHeightDp)
+                    .zIndex(4f)
+                    .graphicsLayer {
+                        if (liquidGlassEnabled && currentLift > 0.01f && lensContentShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            lensContentShader.setFloatUniform("uSize", lensRect.width, lensRect.height)
+                            lensContentShader.setFloatUniform("uDensity", densityPx)
+                            lensContentShader.setFloatUniform("uLift", currentLift)
+                            renderEffect = LiquidGlassShaders.createRuntimeShaderEffect(lensContentShader)
+                        } else {
+                            renderEffect = null
+                        }
+                    }
+                    .clip(CircleShape)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .wrapContentSize(align = Alignment.TopStart, unbounded = true)
+                        .offset {
+                            IntOffset(
+                                x = (-lensRect.left).roundToInt(),
+                                y = (-lensRect.top).roundToInt()
+                            )
+                        }
+                        .size(width = pillWidthDp, height = barHeightDp)
+                        .padding(innerPaddingDp)
+                ) {
+                    CraftNavSlots.forEach { slot ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = slot.icon,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconMagnify
+                                        scaleY = iconMagnify
+                                        translationX = smoothParallaxPx
+                                    }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 右侧单层极简高反差实心圆形 + 按钮（光学微调为 46dp，视觉上与 52dp 半透明导航胶囊等高）
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .scale(plusScale)
+                .shadow(
+                    elevation = if (palette.isDark) 6.dp else 8.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.18f),
+                    spotColor = Color.Black.copy(alpha = 0.22f)
+                )
+                .clip(CircleShape)
+                .background(palette.coreBg)
+                .clickable(
+                    interactionSource = plusInteraction,
+                    indication = null,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onQuickCapture()
+                    }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = "新增记录",
+                tint = palette.coreFg,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}

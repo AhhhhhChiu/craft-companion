@@ -1,10 +1,93 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Quick capture lightning bolt -->
+
+    <!-- 左上象限：亮粉紫 -->
+    <path android:pathData="M28,52.25 A24.25,24.25 0 0 1 52.25,28 L52.25,52.25 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="52"
+                android:endY="52"
+                android:startX="28"
+                android:startY="28"
+                android:type="linear">
+                <item
+                    android:color="#FFFF7EF5"
+                    android:offset="0" />
+                <item
+                    android:color="#FFDF37F5"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 右上象限：电光天蓝 -->
+    <path android:pathData="M55.75,28 L80,28 A24.25,24.25 0 0 1 55.75,52.25 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="80"
+                android:endY="52"
+                android:startX="56"
+                android:startY="28"
+                android:type="linear">
+                <item
+                    android:color="#FF35BCFF"
+                    android:offset="0" />
+                <item
+                    android:color="#FF0A7BFF"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 左下象限：靛蓝 -> 深藏青 -->
+    <path android:pathData="M28,55.75 L52.25,55.75 L52.25,80 A24.25,24.25 0 0 1 28,55.75 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="44"
+                android:endY="80"
+                android:startX="30"
+                android:startY="56"
+                android:type="linear">
+                <item
+                    android:color="#FF5B5FA8"
+                    android:offset="0" />
+                <item
+                    android:color="#FF172A57"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 右下象限：海蓝 -> 深藏青 -->
+    <path android:pathData="M55.75,55.75 A24.25,24.25 0 0 1 80,80 L55.75,80 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="80"
+                android:endY="80"
+                android:startX="56"
+                android:startY="56"
+                android:type="linear">
+                <item
+                    android:color="#FF274E8E"
+                    android:offset="0" />
+                <item
+                    android:color="#FF13254B"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 速记徽标：右下角电光蓝圆底白边 + 纯白闪电 -->
     <path
-        android:fillColor="#F4F5F7"
-        android:pathData="M56.5,28L36,56.5H52.5L49.5,80L72,50.5H55L56.5,28Z" />
+        android:fillColor="#FF0A7BFF"
+        android:pathData="M71.5,61 A11,11 0 1 1 71.49,61 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.1" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M72.7,65.2 L66.9,72.9 H71.2 L70.2,78.8 L76.2,71.0 H71.8 Z" />
 </vector>

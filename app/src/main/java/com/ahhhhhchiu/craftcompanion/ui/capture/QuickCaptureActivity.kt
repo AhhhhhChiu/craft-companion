@@ -1,12 +1,21 @@
 package com.ahhhhhchiu.craftcompanion.ui.capture
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,20 +30,17 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,23 +52,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ahhhhhchiu.craftcompanion.CraftCompanionApp
+import com.ahhhhhchiu.craftcompanion.data.local.UiPreferences
 import com.ahhhhhchiu.craftcompanion.data.repo.CaptureFormatter
 import com.ahhhhhchiu.craftcompanion.data.repo.SharedPayload
 import com.ahhhhhchiu.craftcompanion.ui.main.MainActivity
 import com.ahhhhhchiu.craftcompanion.ui.theme.CraftCompanionTheme
-import com.ahhhhhchiu.craftcompanion.ui.theme.LinearPalette
+import com.ahhhhhchiu.craftcompanion.ui.theme.CraftTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -72,13 +82,16 @@ class QuickCaptureActivity : ComponentActivity() {
     private var sharedPayloadState = mutableStateOf<SharedPayload?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        disableWindowTransition()
         super.onCreate(savedInstanceState)
         handleIncomingIntent(intent)
 
         val repo = (application as CraftCompanionApp).container.captureRepository
 
         setContent {
-            CraftCompanionTheme {
+            val uiPrefs by repo.uiPrefsFlow.collectAsStateWithLifecycle(initialValue = UiPreferences())
+
+            CraftCompanionTheme(themeMode = uiPrefs.themeMode) {
                 val config by repo.configFlow.collectAsStateWithLifecycle(initialValue = null)
                 val sharedPayload by sharedPayloadState
                 val scope = rememberCoroutineScope()
@@ -86,7 +99,10 @@ class QuickCaptureActivity : ComponentActivity() {
                 QuickCaptureOverlay(
                     isConfigured = config?.isConfigured ?: true,
                     sharedPayload = sharedPayload,
-                    onDismiss = { finish() },
+                    onRemoveShareLink = {
+                        sharedPayloadState.value = null
+                    },
+                    onDismiss = { finishWithoutTransition() },
                     onOpenSettings = {
                         startActivity(
                             Intent(this, MainActivity::class.java).apply {
@@ -94,22 +110,22 @@ class QuickCaptureActivity : ComponentActivity() {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                             }
                         )
-                        finish()
+                        finishWithoutTransition()
                     },
-                    onSubmitNote = { text ->
+                    onSubmitNote = { text, onDone ->
                         scope.launch {
                             val ok = repo.enqueueNote(text)
                             if (ok) {
                                 Toast.makeText(
                                     this@QuickCaptureActivity,
-                                    "已入本地队列",
+                                    "已记录",
                                     Toast.LENGTH_SHORT
                                 ).show()
-                                finish()
+                                onDone()
                             }
                         }
                     },
-                    onSubmitShare = { payload, note ->
+                    onSubmitShare = { payload, note, onDone ->
                         scope.launch {
                             val ok = repo.enqueueShare(
                                 title = payload.title,
@@ -119,10 +135,10 @@ class QuickCaptureActivity : ComponentActivity() {
                             if (ok) {
                                 Toast.makeText(
                                     this@QuickCaptureActivity,
-                                    "分享已入队列",
+                                    "已保存分享",
                                     Toast.LENGTH_SHORT
                                 ).show()
-                                finish()
+                                onDone()
                             }
                         }
                     }
@@ -135,6 +151,25 @@ class QuickCaptureActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncomingIntent(intent)
+    }
+
+    override fun finish() {
+        super.finish()
+        disableWindowTransition()
+    }
+
+    private fun finishWithoutTransition() {
+        finish()
+    }
+
+    private fun disableWindowTransition() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
@@ -152,11 +187,15 @@ class QuickCaptureActivity : ComponentActivity() {
 private fun QuickCaptureOverlay(
     isConfigured: Boolean,
     sharedPayload: SharedPayload?,
+    onRemoveShareLink: () -> Unit,
     onDismiss: () -> Unit,
     onOpenSettings: () -> Unit,
-    onSubmitNote: (String) -> Unit,
-    onSubmitShare: (SharedPayload, String) -> Unit
+    onSubmitNote: (String, onDone: () -> Unit) -> Unit,
+    onSubmitShare: (SharedPayload, String, onDone: () -> Unit) -> Unit
 ) {
+    val palette = CraftTheme.palette
+    val scope = rememberCoroutineScope()
+    var visible by remember { mutableStateOf(false) }
     var inputText by remember(sharedPayload) {
         mutableStateOf(
             if (sharedPayload != null && sharedPayload.url == null) {
@@ -170,12 +209,29 @@ private fun QuickCaptureOverlay(
 
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
-    val todayLabel = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
-
-    LaunchedEffect(sharedPayload) {
-        focusRequester.requestFocus()
-        keyboardController?.show()
+    val todayBadge = remember {
+        LocalDate.now().format(DateTimeFormatter.ofPattern("M月d日"))
     }
+
+    LaunchedEffect(Unit) {
+        visible = true
+    }
+
+    fun dismissSmoothly() {
+        if (!visible) return
+        keyboardController?.hide()
+        visible = false
+        scope.launch {
+            delay(140)
+            onDismiss()
+        }
+    }
+
+    val scrimAlpha by animateFloatAsState(
+        targetValue = if (visible) 0.36f else 0f,
+        animationSpec = tween(durationMillis = 170),
+        label = "capture_scrim_alpha"
+    )
 
     val isShareWithUrl = sharedPayload?.url != null
     val canSubmit = !submitting && (isShareWithUrl || inputText.isNotBlank())
@@ -183,148 +239,208 @@ private fun QuickCaptureOverlay(
     fun submit() {
         if (!canSubmit) return
         submitting = true
+        val finishAnim = { dismissSmoothly() }
         if (isShareWithUrl) {
-            onSubmitShare(sharedPayload!!, inputText)
+            onSubmitShare(sharedPayload!!, inputText, finishAnim)
         } else {
-            onSubmitNote(inputText)
+            onSubmitNote(inputText, finishAnim)
         }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(Color.Black.copy(alpha = scrimAlpha))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onDismiss
+                onClick = { dismissSmoothly() }
             )
             .navigationBarsPadding()
             .imePadding()
             .padding(horizontal = 12.dp, vertical = 12.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                ),
-            shape = RoundedCornerShape(18.dp),
-            color = LinearPalette.Surface,
-            border = BorderStroke(1.dp, LinearPalette.Border),
-            tonalElevation = 0.dp,
-            shadowElevation = 16.dp
+        AnimatedVisibility(
+            visible = visible,
+            enter = slideInVertically(
+                initialOffsetY = { it / 2 },
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f)
+            ) + fadeIn(animationSpec = tween(durationMillis = 150)),
+            exit = slideOutVertically(
+                targetOffsetY = { it / 2 },
+                animationSpec = tween(durationMillis = 140)
+            ) + fadeOut(animationSpec = tween(durationMillis = 130))
         ) {
+            // 100% 纯净不透明纸面速记卡
+            LaunchedEffect(sharedPayload) {
+                runCatching { focusRequester.requestFocus() }
+                keyboardController?.show()
+            }
+
+            val cardShape = RoundedCornerShape(24.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .shadow(
+                        elevation = if (palette.isDark) 24.dp else 18.dp,
+                        shape = cardShape,
+                        ambientColor = Color.Black.copy(alpha = 0.22f),
+                        spotColor = Color.Black.copy(alpha = 0.28f)
+                    )
+                    .clip(cardShape)
+                    .background(palette.paper)
+                    .border(0.6.dp, palette.border, cardShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .padding(horizontal = 16.dp, vertical = 15.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Bolt,
-                            contentDescription = null,
-                            tint = LinearPalette.Accent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(text = "🗂", fontSize = 14.sp)
                         Text(
-                            text = if (isShareWithUrl) "分享至 Inbox" else "极速写入 Inbox",
+                            text = if (isShareWithUrl) "分享至 Inbox" else "写入 Inbox",
                             style = MaterialTheme.typography.labelMedium,
-                            color = LinearPalette.TextSecondary
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
                         )
-                        Spacer(Modifier.width(8.dp))
                         Text(
-                            text = todayLabel,
+                            text = todayBadge,
                             style = MaterialTheme.typography.bodySmall,
-                            color = LinearPalette.TextMuted
+                            color = palette.textSecondary,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(palette.callout)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(28.dp)
+
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(palette.callout)
+                            .clickable(onClick = { dismissSmoothly() }),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "关闭",
-                            tint = LinearPalette.TextMuted,
-                            modifier = Modifier.size(18.dp)
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
 
                 if (!isConfigured) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0x22F5A623))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.warningSoft)
                             .clickable(onClick = onOpenSettings)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "尚未配置 API，内容将先暂存本地队列",
+                            text = "尚未配置 API，内容将暂存本机",
                             style = MaterialTheme.typography.bodySmall,
-                            color = LinearPalette.Warning
+                            color = palette.warning
                         )
                         Text(
                             text = "去配置 →",
                             style = MaterialTheme.typography.labelMedium,
-                            color = LinearPalette.Warning
+                            color = palette.warning
                         )
                     }
                 }
 
+                // 样式 A：Craft Rich Link 卡片
                 if (isShareWithUrl) {
                     val share = sharedPayload!!
-                    Spacer(Modifier.height(10.dp))
-                    Column(
+                    val displayDomain = remember(share.url) {
+                        CaptureFormatter.extractDisplayDomain(share.url)
+                    }
+                    val linkShape = RoundedCornerShape(16.dp)
+                    Spacer(Modifier.height(12.dp))
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(LinearPalette.SurfaceElevated)
-                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                            .clip(linkShape)
+                            .background(palette.callout)
+                            .border(0.6.dp, palette.divider, linkShape)
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (share.title.isNotBlank()) {
-                            Text(
-                                text = share.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = LinearPalette.TextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(4.dp))
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        val iconBoxShape = RoundedCornerShape(11.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(iconBoxShape)
+                                .background(palette.paper)
+                                .border(0.5.dp, palette.divider, iconBoxShape),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Icon(
-                                imageVector = Icons.Rounded.Link,
+                                imageVector = Icons.Rounded.NorthEast,
                                 contentDescription = null,
-                                tint = LinearPalette.Accent,
-                                modifier = Modifier.size(14.dp)
+                                tint = palette.accent,
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(Modifier.width(5.dp))
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
-                                text = share.url.orEmpty(),
+                                text = share.title.ifBlank { displayDomain },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = LinearPalette.TextSecondary,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$displayDomain · 网页链接",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onRemoveShareLink),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "移除链接",
+                                tint = palette.textMuted,
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
 
                 Box(
                     modifier = Modifier
@@ -334,14 +450,14 @@ private fun QuickCaptureOverlay(
                     if (inputText.isEmpty()) {
                         Text(
                             text = if (isShareWithUrl) {
-                                "补充一行批注（可选，直接发送也行）..."
+                                "补充一行批注（可选）..."
                             } else {
-                                "记下灵感、链接或一句话..."
+                                "记下想法，回车即存..."
                             },
                             style = TextStyle(
-                                fontSize = 16.sp,
-                                lineHeight = 23.sp,
-                                color = LinearPalette.TextMuted
+                                fontSize = 15.sp,
+                                lineHeight = 22.sp,
+                                color = palette.textMuted
                             )
                         )
                     }
@@ -352,53 +468,38 @@ private fun QuickCaptureOverlay(
                             .fillMaxWidth()
                             .focusRequester(focusRequester),
                         textStyle = TextStyle(
-                            fontSize = 16.sp,
-                            lineHeight = 23.sp,
-                            color = LinearPalette.TextPrimary
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                            color = palette.textPrimary
                         ),
-                        cursorBrush = SolidColor(LinearPalette.Accent),
+                        cursorBrush = SolidColor(palette.accent),
                         maxLines = 6,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { submit() })
                     )
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Text(
-                        text = "本地优先 · 离线自动重放",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LinearPalette.TextMuted
-                    )
-
-                    Surface(
-                        onClick = { submit() },
-                        enabled = canSubmit,
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (canSubmit) LinearPalette.Accent else LinearPalette.SurfaceElevated
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (canSubmit) palette.coreBg else palette.callout)
+                            .clickable(enabled = canSubmit) { submit() },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "发送",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (canSubmit) Color(0xFF0B0C10) else LinearPalette.TextMuted
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.Rounded.ArrowUpward,
-                                contentDescription = "发送",
-                                tint = if (canSubmit) Color(0xFF0B0C10) else LinearPalette.TextMuted,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowUpward,
+                            contentDescription = "发送",
+                            tint = if (canSubmit) palette.coreFg else palette.textMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }

@@ -22,10 +22,10 @@
 
 ## 本地凭证约定
 
-如需在本机保存个人 API 配置供调试参考，可复制模板文件（已被 `.gitignore` 忽略）：
+如需让 **Debug 构建**开箱即连（无需每次重装手填），可复制模板文件（已被 `.gitignore` 忽略）：
 
 ```bash
 cp local.craft.properties.example local.craft.properties
 ```
 
-切勿将真实 API URL 或 Bearer Token 提交至 Git 仓库。
+仅 `debug` 构建会自动将 `local.craft.properties` 注入为首次启动默认值，`release` 构建始终为空。切勿将真实 API URL 或 Bearer Token 提交至 Git 仓库。

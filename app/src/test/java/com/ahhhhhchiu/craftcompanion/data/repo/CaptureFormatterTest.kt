@@ -76,4 +76,22 @@ class CaptureFormatterTest {
             result
         )
     }
+
+    @Test
+    fun extractDisplayDomain_stripsWwwAndPath() {
+        assertEquals("craft.do", CaptureFormatter.extractDisplayDomain("https://www.craft.do/docs/api?ref=1"))
+        assertEquals("example.com", CaptureFormatter.extractDisplayDomain("http://example.com/path"))
+        assertEquals("", CaptureFormatter.extractDisplayDomain(null))
+    }
+
+    @Test
+    fun parseEntry_extractsShortDateBadge() {
+        val parsed = CaptureFormatter.parseEntry("- [2026-12-24] 测试 Craft 纸面流")
+        assertEquals("12-24", parsed.dateBadge)
+        assertEquals("测试 Craft 纸面流", parsed.body)
+
+        val plain = CaptureFormatter.parseEntry("普通段落文本")
+        assertNull(plain.dateBadge)
+        assertEquals("普通段落文本", plain.body)
+    }
 }

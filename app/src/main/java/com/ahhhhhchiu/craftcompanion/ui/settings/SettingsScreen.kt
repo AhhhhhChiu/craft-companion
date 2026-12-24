@@ -7,40 +7,42 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,369 +52,780 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ahhhhhchiu.craftcompanion.data.api.CraftConfig
 import com.ahhhhhchiu.craftcompanion.data.local.SettingsStore
+import com.ahhhhhchiu.craftcompanion.data.local.ThemeMode
+import com.ahhhhhchiu.craftcompanion.data.local.UiPreferences
+import com.ahhhhhchiu.craftcompanion.data.repo.CaptureFormatter
 import com.ahhhhhchiu.craftcompanion.data.repo.CaptureRepository
-import com.ahhhhhchiu.craftcompanion.ui.theme.LinearPalette
+import com.ahhhhhchiu.craftcompanion.ui.theme.CraftTheme
 import kotlinx.coroutines.launch
 
+private sealed interface ConnectionStatus {
+    data object Unconfigured : ConnectionStatus
+    data object Checking : ConnectionStatus
+    data class Connected(val inboxTitle: String) : ConnectionStatus
+    data class Unreachable(val reason: String) : ConnectionStatus
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     repository: CaptureRepository,
+    uiPrefs: UiPreferences,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val palette = CraftTheme.palette
     val savedConfig by repository.configFlow.collectAsStateWithLifecycle(initialValue = CraftConfig())
 
-    var baseUrl by remember { mutableStateOf("") }
-    var token by remember { mutableStateOf("") }
-    var inboxDocId by remember { mutableStateOf("") }
-    var initialized by remember { mutableStateOf(false) }
-
-    var showToken by remember { mutableStateOf(false) }
-    var testing by remember { mutableStateOf(false) }
-    var testMessage by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var status by remember { mutableStateOf<ConnectionStatus>(ConnectionStatus.Unconfigured) }
+    var showEditSheet by remember { mutableStateOf(false) }
 
     var showImportBox by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
 
-    LaunchedEffect(savedConfig) {
-        if (!initialized && (savedConfig.baseUrl.isNotBlank() || savedConfig.token.isNotBlank() || savedConfig.inboxDocId.isNotBlank())) {
-            baseUrl = savedConfig.baseUrl
-            token = savedConfig.token
-            inboxDocId = savedConfig.inboxDocId
-            initialized = true
+    // 静默探测连接状态，无需在主界面暴露任何调试按钮
+    LaunchedEffect(savedConfig.baseUrl, savedConfig.token, savedConfig.inboxDocId) {
+        if (!savedConfig.isConfigured) {
+            status = ConnectionStatus.Unconfigured
+            return@LaunchedEffect
         }
+        status = ConnectionStatus.Checking
+        status = repository.testConnection(savedConfig).fold(
+            onSuccess = { ConnectionStatus.Connected(it.inboxTitle.ifBlank { "Inbox" }) },
+            onFailure = { ConnectionStatus.Unreachable(it.message ?: "暂未连通") }
+        )
     }
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = LinearPalette.Accent,
-        unfocusedBorderColor = LinearPalette.Border,
-        focusedTextColor = LinearPalette.TextPrimary,
-        unfocusedTextColor = LinearPalette.TextPrimary,
-        focusedLabelColor = LinearPalette.Accent,
-        unfocusedLabelColor = LinearPalette.TextSecondary,
-        cursorColor = LinearPalette.Accent,
-        focusedContainerColor = LinearPalette.Surface,
-        unfocusedContainerColor = LinearPalette.Surface
-    )
+    val displayDomain = remember(savedConfig.baseUrl) {
+        CaptureFormatter.extractDisplayDomain(savedConfig.baseUrl)
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Text(
-            text = "连接配置",
-            style = MaterialTheme.typography.titleLarge,
-            color = LinearPalette.TextPrimary
-        )
-        Text(
-            text = "纯端侧直连 Craft Connections API，凭据仅保存于本机私有存储且禁止系统云备份。",
-            style = MaterialTheme.typography.bodySmall,
-            color = LinearPalette.TextSecondary
-        )
-
-        OutlinedTextField(
-            value = baseUrl,
-            onValueChange = { baseUrl = it },
-            label = { Text("Craft API Base URL") },
-            placeholder = { Text("https://connect.craft.do/links/<id>/api/v1") },
-            singleLine = true,
-            colors = fieldColors,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
-            value = token,
-            onValueChange = { token = it },
-            label = { Text("Bearer Token（可选）") },
-            placeholder = { Text("pdk_...") },
-            singleLine = true,
-            visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
-            trailingIcon = {
-                IconButton(onClick = { showToken = !showToken }) {
-                    Icon(
-                        imageVector = if (showToken) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                        contentDescription = "切换 Token 可见性",
-                        tint = LinearPalette.TextSecondary
-                    )
-                }
-            },
-            colors = fieldColors,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
-            value = inboxDocId,
-            onValueChange = { inboxDocId = it },
-            label = { Text("默认 Inbox 文档 ID") },
-            placeholder = { Text("Craft 根块 ID（rootBlockId）") },
-            singleLine = true,
-            colors = fieldColors,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Button(
-                onClick = {
-                    val cfg = CraftConfig(baseUrl, token, inboxDocId).normalized()
-                    baseUrl = cfg.baseUrl
-                    token = cfg.token
-                    inboxDocId = cfg.inboxDocId
-                    initialized = true
-                    scope.launch {
-                        repository.saveConfig(cfg)
-                        repository.triggerImmediateSync()
-                        Toast.makeText(context, "配置已保存", Toast.LENGTH_SHORT).show()
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = LinearPalette.Accent,
-                    contentColor = Color(0xFF0B0C10)
-                ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("保存配置")
-            }
-
-            OutlinedButton(
-                onClick = {
-                    val cfg = CraftConfig(baseUrl, token, inboxDocId).normalized()
-                    testing = true
-                    testMessage = null
-                    scope.launch {
-                        val result = repository.testConnection(cfg)
-                        testing = false
-                        testMessage = result.fold(
-                            onSuccess = {
-                                true to "HTTP ${it.httpCode} · ${it.spaceName} · ${it.inboxTitle}"
-                            },
-                            onFailure = {
-                                false to (it.message ?: "连接失败")
-                            }
-                        )
-                    }
-                },
-                enabled = !testing,
-                border = BorderStroke(1.dp, LinearPalette.Border),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                if (testing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = LinearPalette.Accent
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text("测试连通性", color = LinearPalette.TextPrimary)
-            }
-        }
-
-        testMessage?.let { (ok, msg) ->
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = if (ok) Color(0x1A3ECF8E) else Color(0x1AEF5350),
-                border = BorderStroke(
-                    1.dp,
-                    if (ok) Color(0x553ECF8E) else Color(0x55EF5350)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                        contentDescription = null,
-                        tint = if (ok) LinearPalette.Success else LinearPalette.Error,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = msg,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (ok) LinearPalette.Success else LinearPalette.Error
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(4.dp))
-
-        // 配置导入/导出
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = LinearPalette.Surface,
-            border = BorderStroke(1.dp, LinearPalette.Border),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "配置迁移（JSON）",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = LinearPalette.TextPrimary
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val jsonStr = SettingsStore.exportJson(
-                                CraftConfig(baseUrl, token, inboxDocId)
-                            )
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("CraftCompanionConfig", jsonStr))
-                            Toast.makeText(context, "配置 JSON 已复制到剪贴板", Toast.LENGTH_SHORT).show()
-                        },
-                        border = BorderStroke(1.dp, LinearPalette.Border),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = null,
-                            tint = LinearPalette.TextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("导出 JSON", color = LinearPalette.TextPrimary)
-                    }
-
-                    OutlinedButton(
-                        onClick = { showImportBox = !showImportBox },
-                        border = BorderStroke(1.dp, LinearPalette.Border),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = null,
-                            tint = LinearPalette.TextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("导入 JSON", color = LinearPalette.TextPrimary)
-                    }
-                }
-
-                if (showImportBox) {
-                    OutlinedTextField(
-                        value = importText,
-                        onValueChange = { importText = it },
-                        label = { Text("粘贴配置 JSON") },
-                        minLines = 3,
-                        maxLines = 6,
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(
-                        onClick = {
-                            SettingsStore.importJson(importText).fold(
-                                onSuccess = { cfg ->
-                                    baseUrl = cfg.baseUrl
-                                    token = cfg.token
-                                    inboxDocId = cfg.inboxDocId
-                                    initialized = true
-                                    showImportBox = false
-                                    importText = ""
-                                    scope.launch {
-                                        repository.saveConfig(cfg)
-                                        repository.triggerImmediateSync()
-                                        Toast.makeText(context, "JSON 导入并保存成功", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                onFailure = { err ->
-                                    Toast.makeText(
-                                        context,
-                                        "解析失败：${err.message}",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
-                            )
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = LinearPalette.SurfaceElevated,
-                            contentColor = LinearPalette.TextPrimary
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("确认导入并保存")
-                    }
-                }
-            }
-        }
-
-        // 小米 / HyperOS 后台建议
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = LinearPalette.Surface,
-            border = BorderStroke(1.dp, LinearPalette.Border),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        // 一、外观（三档可视化缩略图 + 底栏液态玻璃开关）
+        SettingsSection(title = "外观") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ThemePreviewCard(
+                    label = "系统",
+                    mode = ThemeMode.SYSTEM,
+                    selected = uiPrefs.themeMode == ThemeMode.SYSTEM,
+                    onClick = { scope.launch { repository.setThemeMode(ThemeMode.SYSTEM) } },
+                    modifier = Modifier.weight(1f)
+                )
+                ThemePreviewCard(
+                    label = "浅色",
+                    mode = ThemeMode.LIGHT,
+                    selected = uiPrefs.themeMode == ThemeMode.LIGHT,
+                    onClick = { scope.launch { repository.setThemeMode(ThemeMode.LIGHT) } },
+                    modifier = Modifier.weight(1f)
+                )
+                ThemePreviewCard(
+                    label = "深色",
+                    mode = ThemeMode.DARK,
+                    selected = uiPrefs.themeMode == ThemeMode.DARK,
+                    onClick = { scope.launch { repository.setThemeMode(ThemeMode.DARK) } },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            GroupDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        scope.launch { repository.setLiquidGlassEnabled(!uiPrefs.liquidGlassEnabled) }
+                    }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "后台无限制（小米 HyperOS 建议）",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = LinearPalette.TextPrimary
+                        text = "底栏液态玻璃",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textPrimary
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "若希望断网恢复后无需打开 App 即自动补发离线队列，可将本应用设为电池无限制。",
+                        text = "导航栏磨砂折射效果",
                         style = MaterialTheme.typography.bodySmall,
-                        color = LinearPalette.TextSecondary
+                        color = palette.textMuted
                     )
                 }
-                Spacer(Modifier.width(10.dp))
-                IconButton(
-                    onClick = {
-                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                            data = Uri.fromParts("package", context.packageName, null)
-                        }
-                        context.startActivity(intent)
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = uiPrefs.liquidGlassEnabled,
+                    onCheckedChange = { enabled ->
+                        scope.launch { repository.setLiquidGlassEnabled(enabled) }
                     },
-                    modifier = Modifier
-                        .background(LinearPalette.SurfaceElevated, RoundedCornerShape(10.dp))
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.BatteryChargingFull,
-                        contentDescription = "应用详情设置",
-                        tint = LinearPalette.Accent
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = palette.accent,
+                        uncheckedThumbColor = palette.paper,
+                        uncheckedTrackColor = palette.textMuted.copy(alpha = 0.35f),
+                        uncheckedBorderColor = Color.Transparent
                     )
+                )
+            }
+        }
+
+        // 二、Craft 连接（方案 A：平时仅展示一行清爽状态摘要，点击弹层编辑）
+        SettingsSection(title = "Craft 连接") {
+            val dotColor = when (status) {
+                is ConnectionStatus.Connected -> palette.success
+                is ConnectionStatus.Checking -> palette.accent
+                is ConnectionStatus.Unreachable -> palette.warning
+                ConnectionStatus.Unconfigured -> palette.textMuted
+            }
+            val primaryLabel = when (val s = status) {
+                is ConnectionStatus.Connected -> "已连接 · ${s.inboxTitle}"
+                ConnectionStatus.Checking -> "正在检查连接..."
+                is ConnectionStatus.Unreachable -> "已配置 · 暂未连通"
+                ConnectionStatus.Unconfigured -> "未连接 Craft"
+            }
+            val secondaryLabel = when {
+                !savedConfig.isConfigured -> "轻点填写 API 地址与 Token"
+                status is ConnectionStatus.Unreachable -> (status as ConnectionStatus.Unreachable).reason
+                displayDomain.isNotBlank() -> displayDomain
+                else -> savedConfig.baseUrl
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showEditSheet = true }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (status is ConnectionStatus.Checking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(9.dp),
+                                strokeWidth = 1.5.dp,
+                                color = palette.accent
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                            )
+                        }
+                        Text(
+                            text = primaryLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = secondaryLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 15.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = "编辑连接",
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        // 三、数据与系统
+        SettingsSection(title = "数据与系统") {
+            ActionRow(
+                title = "导出配置 JSON",
+                subtitle = "复制到剪贴板，方便换机迁移",
+                onClick = {
+                    val jsonStr = SettingsStore.exportJson(savedConfig)
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("CraftCompanionConfig", jsonStr))
+                    Toast.makeText(context, "配置 JSON 已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                }
+            )
+            GroupDivider()
+            ActionRow(
+                title = "导入配置 JSON",
+                subtitle = if (showImportBox) "收起粘贴区" else "从 JSON 文本快速导入",
+                onClick = { showImportBox = !showImportBox }
+            )
+
+            if (showImportBox) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.callout)
+                            .padding(12.dp)
+                    ) {
+                        if (importText.isEmpty()) {
+                            Text(
+                                text = "{\"baseUrl\":\"...\",\"token\":\"...\",\"inboxDocId\":\"...\"}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = palette.textMuted
+                            )
+                        }
+                        BasicTextField(
+                            value = importText,
+                            onValueChange = { importText = it },
+                            textStyle = TextStyle(
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = palette.textPrimary
+                            ),
+                            cursorBrush = SolidColor(palette.accent),
+                            minLines = 3,
+                            maxLines = 6,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.coreBg)
+                            .clickable {
+                                SettingsStore.importJson(importText).fold(
+                                    onSuccess = { cfg ->
+                                        showImportBox = false
+                                        importText = ""
+                                        scope.launch {
+                                            repository.saveConfig(cfg)
+                                            repository.triggerImmediateSync()
+                                            Toast.makeText(context, "已导入并保存", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onFailure = { err ->
+                                        Toast.makeText(
+                                            context,
+                                            "解析失败：${err.message}",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                )
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "确认导入",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.coreFg
+                        )
+                    }
+                }
+            }
+
+            GroupDivider()
+            ActionRow(
+                title = "HyperOS 后台无限制",
+                subtitle = "保障断网恢复后自动补发",
+                onClick = {
+                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", context.packageName, null)
+                    }
+                    context.startActivity(intent)
+                }
+            )
+        }
+
+        Text(
+            text = "凭据仅保存在本机私有存储中，已禁用系统云备份。",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted,
+            modifier = Modifier.padding(horizontal = 6.dp)
+        )
+    }
+
+    if (showEditSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showEditSheet = false },
+            sheetState = sheetState,
+            containerColor = palette.paper,
+            contentColor = palette.textPrimary
+        ) {
+            ConnectionEditSheet(
+                initialConfig = savedConfig,
+                onCancel = { showEditSheet = false },
+                onVerifyAndSave = { cfg ->
+                    repository.testConnection(cfg).onSuccess { result ->
+                        repository.saveConfig(cfg)
+                        repository.triggerImmediateSync()
+                        status = ConnectionStatus.Connected(result.inboxTitle.ifBlank { "Inbox" })
+                        showEditSheet = false
+                        Toast.makeText(context, "已验证并保存", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onForceSave = { cfg ->
+                    repository.saveConfig(cfg)
+                    repository.triggerImmediateSync()
+                    showEditSheet = false
+                    Toast.makeText(context, "已保存配置", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConnectionEditSheet(
+    initialConfig: CraftConfig,
+    onCancel: () -> Unit,
+    onVerifyAndSave: suspend (CraftConfig) -> Result<*>,
+    onForceSave: suspend (CraftConfig) -> Unit
+) {
+    val palette = CraftTheme.palette
+    val scope = rememberCoroutineScope()
+
+    var baseUrl by remember(initialConfig) { mutableStateOf(initialConfig.baseUrl) }
+    var token by remember(initialConfig) { mutableStateOf(initialConfig.token) }
+    var inboxDocId by remember(initialConfig) { mutableStateOf(initialConfig.inboxDocId) }
+    var showToken by remember { mutableStateOf(false) }
+    var verifying by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // 标准原生 Sheet 顶部导航：取消 / 标题 / 完成
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "取消",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = !verifying, onClick = onCancel)
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+            Text(
+                text = "Craft 连接",
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.textPrimary
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = !verifying) {
+                        val cfg = CraftConfig(baseUrl, token, inboxDocId).normalized()
+                        verifying = true
+                        errorMsg = null
+                        scope.launch {
+                            val res = onVerifyAndSave(cfg)
+                            verifying = false
+                            res.onFailure {
+                                errorMsg = it.message ?: "连接失败，请检查地址与 Token"
+                            }
+                        }
+                    }
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+            ) {
+                if (verifying) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(13.dp),
+                        strokeWidth = 1.8.dp,
+                        color = palette.accent
+                    )
+                }
+                Text(
+                    text = if (verifying) "验证中…" else "完成",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.accent
+                )
+            }
+        }
+
+        // 内联 3 行干净输入组
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(palette.callout)
+        ) {
+            InlineFieldRow(
+                label = "API Base URL",
+                value = baseUrl,
+                placeholder = "https://connect.craft.do/links/<id>/api/v1",
+                onValueChange = { baseUrl = it; errorMsg = null }
+            )
+            GroupDivider()
+            InlineFieldRow(
+                label = "Bearer Token（可选）",
+                value = token,
+                placeholder = "pdk_...",
+                isPassword = !showToken,
+                onValueChange = { token = it; errorMsg = null },
+                trailing = {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { showToken = !showToken }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (showToken) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = "切换 Token 可见性",
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            )
+            GroupDivider()
+            InlineFieldRow(
+                label = "默认 Inbox 文档 ID",
+                value = inboxDocId,
+                placeholder = "Craft 根块 ID（rootBlockId）",
+                onValueChange = { inboxDocId = it; errorMsg = null }
+            )
+        }
+
+        // 校验失败提示 + 低调兜底「仍然保存」
+        errorMsg?.let { err ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.errorSoft)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ErrorOutline,
+                    contentDescription = null,
+                    tint = palette.error,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.error,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "仍然保存",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            val cfg = CraftConfig(baseUrl, token, inboxDocId).normalized()
+                            scope.launch { onForceSave(cfg) }
+                        }
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                )
+            }
+        }
+
+        Text(
+            text = "点击「完成」时自动验证连通性并保存",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    val palette = CraftTheme.palette
+    val shape = RoundedCornerShape(18.dp)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.textSecondary,
+            modifier = Modifier.padding(horizontal = 6.dp)
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(palette.paper)
+                .border(0.6.dp, palette.border, shape)
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun GroupDivider() {
+    val palette = CraftTheme.palette
+    HorizontalDivider(
+        color = palette.divider,
+        thickness = 0.6.dp,
+        modifier = Modifier.padding(start = 16.dp)
+    )
+}
+
+@Composable
+private fun InlineFieldRow(
+    label: String,
+    value: String,
+    placeholder: String,
+    isPassword: Boolean = false,
+    onValueChange: (String) -> Unit,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val palette = CraftTheme.palette
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted
+            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = TextStyle(
+                            fontSize = 13.5.sp,
+                            color = palette.textMuted.copy(alpha = 0.7f),
+                            fontFeatureSettings = "tnum"
+                        ),
+                        maxLines = 1
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
+                    textStyle = TextStyle(
+                        fontSize = 13.5.sp,
+                        color = palette.textPrimary,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    cursorBrush = SolidColor(palette.accent),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun ActionRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val palette = CraftTheme.palette
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textPrimary
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = palette.textMuted,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
+private fun ThemePreviewCard(
+    label: String,
+    mode: ThemeMode,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = CraftTheme.palette
+    val previewShape = RoundedCornerShape(12.dp)
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .clip(previewShape)
+                .border(
+                    width = if (selected) 2.dp else 0.8.dp,
+                    color = if (selected) palette.accent else palette.border,
+                    shape = previewShape
+                )
+        ) {
+            when (mode) {
+                ThemeMode.SYSTEM -> {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .background(Color(0xFFF3F4F6))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .background(Color(0xFF18181B))
+                        )
+                    }
+                }
+                ThemeMode.LIGHT -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFFF3F4F6))
+                            .padding(7.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(28.dp)
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color(0x26000000))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(18.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(Color.White)
+                        )
+                    }
+                }
+                ThemeMode.DARK -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF18181B))
+                            .padding(7.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(28.dp)
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color(0x38FFFFFF))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(18.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(Color(0xFF2B2B30))
+                        )
+                    }
                 }
             }
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) palette.accent else palette.textSecondary
+        )
     }
 }

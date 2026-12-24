@@ -22,7 +22,25 @@ class AppContainer(app: Application) {
     val syncEngine = OutboxSyncEngine(
         store = RoomOutboxStore(database.outboxDao()),
         api = apiClient,
-        configProvider = { settingsStore.getConfig() }
+        configProvider = { settingsStore.getConfig() },
+        onBeforeMarkSynced = { pageId ->
+            val cfg = settingsStore.getConfig().normalized()
+            if (cfg.isConfigured && pageId == cfg.inboxDocId) {
+                val block = apiClient.fetchBlock(cfg, cfg.inboxDocId, maxDepth = 1)
+                database.cachedDocDao().upsert(
+                    com.ahhhhhchiu.craftcompanion.data.local.CachedDocEntity(
+                        docId = cfg.inboxDocId,
+                        title = block.markdown.ifBlank { "Inbox" },
+                        contentJson = json.encodeToString(
+                            com.ahhhhhchiu.craftcompanion.data.api.CraftBlock.serializer(),
+                            block
+                        ),
+                        isPinned = true,
+                        lastSyncedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
     )
     val captureRepository = CaptureRepository(
         appContext = app,

@@ -1,5 +1,6 @@
 package com.ahhhhhchiu.craftcompanion.data.repo
 
+import java.net.URI
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -9,10 +10,37 @@ data class SharedPayload(
     val rawText: String
 )
 
+data class ParsedEntry(
+    val dateBadge: String?,
+    val body: String
+)
+
 object CaptureFormatter {
 
     private val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
     private val URL_REGEX = Regex("""https?://[^\s\u4e00-\u9fff》】）"'<>]+""")
+    private val ENTRY_DATE_REGEX = Regex("""^[-*]\s*\[(\d{4}-(\d{2}-\d{2}))]\s*(.*)$""", setOf(RegexOption.DOT_MATCHES_ALL))
+
+    fun extractDisplayDomain(url: String?): String {
+        val raw = url?.trim().orEmpty()
+        if (raw.isEmpty()) return ""
+        return runCatching {
+            val host = URI(raw).host.orEmpty()
+            host.removePrefix("www.").ifBlank { raw }
+        }.getOrDefault(raw)
+    }
+
+    fun parseEntry(markdown: String): ParsedEntry {
+        val trimmed = markdown.trim()
+        val match = ENTRY_DATE_REGEX.matchEntire(trimmed) ?: return ParsedEntry(
+            dateBadge = null,
+            body = trimmed.removePrefix("- ").removePrefix("* ").trimStart()
+        )
+        return ParsedEntry(
+            dateBadge = match.groupValues[2],
+            body = match.groupValues[3].trim()
+        )
+    }
 
     fun formatNote(input: String, date: LocalDate = LocalDate.now()): String {
         val trimmed = input.trim()
