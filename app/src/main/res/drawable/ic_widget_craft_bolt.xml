@@ -1,0 +1,93 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- 左上象限：亮粉紫 -->
+    <path android:pathData="M4,22.5 A18.5,18.5 0 0 1 22.5,4 L22.5,22.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="22.5"
+                android:endY="22.5"
+                android:startX="4"
+                android:startY="4"
+                android:type="linear">
+                <item
+                    android:color="#FFFF7EF5"
+                    android:offset="0" />
+                <item
+                    android:color="#FFDF37F5"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 右上象限：电光天蓝 -->
+    <path android:pathData="M25.5,4 L44,4 A18.5,18.5 0 0 1 25.5,22.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="44"
+                android:endY="22.5"
+                android:startX="25.5"
+                android:startY="4"
+                android:type="linear">
+                <item
+                    android:color="#FF35BCFF"
+                    android:offset="0" />
+                <item
+                    android:color="#FF0A7BFF"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 左下象限：靛蓝 -> 深藏青 -->
+    <path android:pathData="M4,25.5 L22.5,25.5 L22.5,44 A18.5,18.5 0 0 1 4,25.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="16.5"
+                android:endY="44"
+                android:startX="5.5"
+                android:startY="25.5"
+                android:type="linear">
+                <item
+                    android:color="#FF5B5FA8"
+                    android:offset="0" />
+                <item
+                    android:color="#FF172A57"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 右下象限：海蓝 -> 深藏青 -->
+    <path android:pathData="M25.5,25.5 A18.5,18.5 0 0 1 44,44 L25.5,44 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="44"
+                android:endY="44"
+                android:startX="25.5"
+                android:startY="25.5"
+                android:type="linear">
+                <item
+                    android:color="#FF274E8E"
+                    android:offset="0" />
+                <item
+                    android:color="#FF13254B"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 速记闪电角标：电光蓝圆底白边 + 纯白闪电 -->
+    <path
+        android:fillColor="#FF0A7BFF"
+        android:pathData="M36.5,28 A8.5,8.5 0 1 1 36.49,28 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.9" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M37.4,31.2 L32.9,37.2 H36.2 L35.5,41.8 L40.1,35.7 H36.7 Z" />
+</vector>

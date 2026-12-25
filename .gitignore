@@ -17,6 +17,7 @@ captures/
 # Keystores & local secrets
 *.jks
 *.keystore
+keystore.properties
 local.craft.properties
 .env
 .env.*
