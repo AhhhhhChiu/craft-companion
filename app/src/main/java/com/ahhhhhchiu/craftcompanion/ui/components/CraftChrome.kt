@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -96,8 +97,8 @@ private val CraftNavSlots = listOf(
 )
 
 /**
- * 纯 Compose Canvas 原生矢量直绘的顶栏 Craft Logo（26dp，无二次缩放、无微型文字脚标），
- * 1:1 复刻官方四象限渐变与浅粉→冰蓝底色，在任意 DPI 下像素级锐利。
+ * 纯 Compose Canvas 原生矢量直绘的顶栏 Craftlet Logo（26dp，方案 1：3/4 Craft 原装积木 + 1/4 微浮出折角白纸与棱镜折耳），
+ * 1:1 对齐主桌面图标深海藏青宝石底座与双极光微晕，在任意 DPI 下像素级锐利。
  */
 @Composable
 fun CraftLogoBadge(modifier: Modifier = Modifier) {
@@ -110,13 +111,13 @@ fun CraftLogoBadge(modifier: Modifier = Modifier) {
             .shadow(
                 elevation = 2.dp,
                 shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.08f),
-                spotColor = Color.Black.copy(alpha = 0.10f)
+                ambientColor = Color.Black.copy(alpha = 0.14f),
+                spotColor = Color.Black.copy(alpha = 0.18f)
             )
             .clip(shape)
             .border(
                 width = 0.5.dp,
-                color = Color.Black.copy(alpha = if (palette.isDark) 0.28f else 0.08f),
+                color = if (palette.isDark) Color.White.copy(alpha = 0.14f) else Color(0x220B1428),
                 shape = shape
             )
     ) {
@@ -125,18 +126,34 @@ fun CraftLogoBadge(modifier: Modifier = Modifier) {
             val h = size.height
             val cx = w * 0.5f
             val cy = h * 0.5f
-            val r = minOf(w, h) * 0.295f
+            val r = minOf(w, h) * 0.305f
             val gap = minOf(w, h) * 0.06f
             val halfGap = gap * 0.5f
 
-            // 背景：官方 1 号淡粉 → 淡冰蓝对角渐变
+            // 背景：深海藏青宝石对角渐变
             drawRect(
                 brush = Brush.linearGradient(
-                    0f to Color(0xFFFFF7FF),
-                    0.52f to Color(0xFFF6F7FC),
-                    1f to Color(0xFFDDEAFF),
+                    0f to Color(0xFF0B1428),
+                    0.52f to Color(0xFF132242),
+                    1f to Color(0xFF192E59),
                     start = Offset.Zero,
                     end = Offset(w, h)
+                )
+            )
+            // 左上粉紫极光微晕
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x29DF37F5), Color(0x000B1428)),
+                    center = Offset(w * 0.22f, h * 0.22f),
+                    radius = minOf(w, h) * 0.54f
+                )
+            )
+            // 右上天蓝极光微晕
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x3835BCFF), Color(0x000B1428)),
+                    center = Offset(w * 0.78f, h * 0.24f),
+                    radius = minOf(w, h) * 0.54f
                 )
             )
 
@@ -187,7 +204,7 @@ fun CraftLogoBadge(modifier: Modifier = Modifier) {
                 )
             )
 
-            // 左下象限：靛蓝 → 深藏青
+            // 左下象限：皇家靛蓝
             val blX = cx - halfGap
             val blY = cy + halfGap
             val blPath = Path().apply {
@@ -205,33 +222,96 @@ fun CraftLogoBadge(modifier: Modifier = Modifier) {
             drawPath(
                 path = blPath,
                 brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF5B5FA8), Color(0xFF172A57)),
+                    colors = listOf(Color(0xFF7074D6), Color(0xFF273C7E)),
                     start = Offset(blX - r * 0.9f, blY),
                     end = Offset(blX - r * 0.35f, blY + r)
                 )
             )
 
-            // 右下象限：深海蓝 → 深藏青
-            val brX = cx + halfGap
-            val brTopY = cy + halfGap
-            val brCenterY = brTopY + r
-            val brPath = Path().apply {
-                moveTo(brX, brTopY)
+            // 右下象限：微浮出纯白折角便签纸页 + 棱镜折耳
+            val pLeft = cx + halfGap * 0.65f
+            val pTop = cy + halfGap * 0.65f
+            val pSize = r * 1.10f
+            val pRight = pLeft + pSize
+            val pBottom = pTop + pSize
+            val fold = pSize * 0.33f
+            val cr = pSize * 0.22f
+            val earR = fold * 0.34f
+
+            fun buildPaperPath(dx: Float = 0f, dy: Float = 0f): Path = Path().apply {
+                val l = pLeft + dx
+                val t = pTop + dy
+                val rr = pRight + dx
+                val b = pBottom + dy
+                moveTo(l + cr, t)
+                lineTo(rr - fold, t)
+                lineTo(rr, t + fold)
+                lineTo(rr, b - cr)
                 arcTo(
-                    rect = Rect(brX - r, brTopY, brX + r, brCenterY + r),
-                    startAngleDegrees = 270f,
+                    rect = Rect(rr - cr * 2f, b - cr * 2f, rr, b),
+                    startAngleDegrees = 0f,
                     sweepAngleDegrees = 90f,
                     forceMoveTo = false
                 )
-                lineTo(brX, brCenterY)
+                lineTo(l + cr, b)
+                arcTo(
+                    rect = Rect(l, b - cr * 2f, l + cr * 2f, b),
+                    startAngleDegrees = 90f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false
+                )
+                lineTo(l, t + cr)
+                arcTo(
+                    rect = Rect(l, t, l + cr * 2f, t + cr * 2f),
+                    startAngleDegrees = 180f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false
+                )
+                close()
+            }
+
+            // 纸页暗色偏移阴影
+            drawPath(
+                path = buildPaperPath(dx = w * 0.014f, dy = h * 0.032f),
+                color = Color(0x52020617)
+            )
+            // 纸页本体
+            val paperPath = buildPaperPath()
+            drawPath(
+                path = paperPath,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFFFFFFFF), Color(0xFFEAF1FA)),
+                    start = Offset(pLeft, pTop),
+                    end = Offset(pRight, pBottom)
+                )
+            )
+            drawPath(
+                path = paperPath,
+                color = Color(0xCCFFFFFF),
+                style = Stroke(width = w * 0.012f)
+            )
+
+            // 棱镜折角耳（冰蓝 → 靛蓝 → 粉紫）
+            val earPath = Path().apply {
+                moveTo(pRight - fold, pTop)
+                lineTo(pRight - fold, pTop + fold - earR)
+                arcTo(
+                    rect = Rect(pRight - fold, pTop + fold - earR * 2f, pRight - fold + earR * 2f, pTop + fold),
+                    startAngleDegrees = 180f,
+                    sweepAngleDegrees = -90f,
+                    forceMoveTo = false
+                )
+                lineTo(pRight, pTop + fold)
                 close()
             }
             drawPath(
-                path = brPath,
+                path = earPath,
                 brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF274E8E), Color(0xFF13254B)),
-                    start = Offset(brX + r, brCenterY),
-                    end = Offset(brX, brTopY)
+                    0f to Color(0xFF38BDF8),
+                    0.52f to Color(0xFF818CF8),
+                    1f to Color(0xFFE879F9),
+                    start = Offset(pRight - fold, pTop),
+                    end = Offset(pRight, pTop + fold)
                 )
             )
         }

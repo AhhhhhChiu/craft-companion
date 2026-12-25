@@ -3,13 +3,37 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_widget_quick_capture">
+    android:paddingStart="2dp"
+    android:paddingTop="16dp"
+    android:paddingEnd="2dp"
+    android:paddingBottom="4dp">
 
-    <ImageView
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_gravity="center"
-        android:contentDescription="@string/quick_capture_shortcut_label"
-        android:scaleType="fitCenter"
-        android:src="@drawable/ic_widget_craft_bolt" />
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_widget_e3_compact">
+
+        <ImageView
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_gravity="center"
+            android:contentDescription="@string/quick_capture_shortcut_label"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_craft_mark" />
+
+        <FrameLayout
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="6dp"
+            android:background="@drawable/bg_widget_e3_plus_badge">
+
+            <ImageView
+                android:layout_width="10dp"
+                android:layout_height="10dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_widget_plus" />
+        </FrameLayout>
+    </FrameLayout>
 </FrameLayout>

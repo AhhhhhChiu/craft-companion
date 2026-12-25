@@ -1,0 +1,47 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- App Shortcut：闪记 彩色双弧折纸飞翼 -->
+    <path android:pathData="M2.6,11.6 Q10.9,3.2 21.8,3.6 L11.0,13.2 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="21.8"
+                android:endY="3.6"
+                android:startX="2.6"
+                android:startY="11.6"
+                android:type="linear">
+                <item android:color="#FFFF7EF5" android:offset="0" />
+                <item android:color="#FFDF37F5" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M21.8,3.6 L13.2,21.8 Q15.5,13.2 11.0,13.2 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="21.8"
+                android:endY="3.6"
+                android:startX="11.0"
+                android:startY="13.2"
+                android:type="linear">
+                <item android:color="#FF35BCFF" android:offset="0" />
+                <item android:color="#FF0A7BFF" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M11.0,13.2 L13.2,21.8 L9.0,16.0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="13.2"
+                android:endY="21.8"
+                android:startX="9.0"
+                android:startY="16.0"
+                android:type="linear">
+                <item android:color="#FF5B5FA8" android:offset="0" />
+                <item android:color="#FF172A57" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

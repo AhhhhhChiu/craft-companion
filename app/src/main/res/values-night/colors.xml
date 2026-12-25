@@ -1,7 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_surface">#FF222226</color>
-    <color name="widget_border">#1EFFFFFF</color>
-    <color name="widget_placeholder">#FF9A9AA2</color>
-    <color name="widget_accent">#FF38BDF8</color>
+    <color name="widget_glass_start">#B02C2C36</color>
+    <color name="widget_glass_center">#8C1C1C23</color>
+    <color name="widget_glass_end">#A024242D</color>
+    <color name="widget_glass_border">#38FFFFFF</color>
+
+    <color name="widget_glow_blue">#4238BDF8</color>
+    <color name="widget_glow_blue_end">#0038BDF8</color>
+    <color name="widget_glow_pink">#38D946EF</color>
+    <color name="widget_glow_pink_end">#00D946EF</color>
+
+    <color name="widget_sheen_start">#2EFFFFFF</color>
+    <color name="widget_sheen_mid">#08FFFFFF</color>
+    <color name="widget_sheen_end">#00FFFFFF</color>
+
+    <color name="widget_well_bg">#26FFFFFF</color>
+    <color name="widget_fg">#FFF7F6F2</color>
+    <color name="widget_soft">#6EF7F6F2</color>
+    <color name="widget_plus_bg">#FFF5F4F0</color>
+    <color name="widget_plus_fg">#FF18181B</color>
+    <color name="widget_badge_stroke">#38FFFFFF</color>
+    <color name="shortcut_icon">#FFF4F4F6</color>
 </resources>

@@ -43,7 +43,7 @@
         </aapt:attr>
     </path>
 
-    <!-- 左下象限：靛蓝 -> 深藏青 -->
+    <!-- 左下象限：皇家靛蓝 -->
     <path android:pathData="M4,25.5 L22.5,25.5 L22.5,44 A18.5,18.5 0 0 1 4,25.5 Z">
         <aapt:attr name="android:fillColor">
             <gradient
@@ -53,29 +53,59 @@
                 android:startY="25.5"
                 android:type="linear">
                 <item
-                    android:color="#FF5B5FA8"
+                    android:color="#FF7074D6"
                     android:offset="0" />
                 <item
-                    android:color="#FF172A57"
+                    android:color="#FF273C7E"
                     android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 右下象限：海蓝 -> 深藏青 -->
-    <path android:pathData="M25.5,25.5 A18.5,18.5 0 0 1 44,44 L25.5,44 Z">
+    <!-- 右下象限：微浮出纯白折角便签纸页（投影） -->
+    <path
+        android:fillColor="#280F172A"
+        android:pathData="M29.6,26.2 L38.6,26.2 L45.0,32.6 L45.0,41.6 A4.2,4.2 0 0 1 40.8,45.8 L29.6,45.8 A4.2,4.2 0 0 1 25.4,41.6 L25.4,30.4 A4.2,4.2 0 0 1 29.6,26.2 Z" />
+
+    <!-- 纸页本体 -->
+    <path
+        android:pathData="M29.2,25.0 L38.2,25.0 L44.6,31.4 L44.6,40.4 A4.2,4.2 0 0 1 40.4,44.6 L29.2,44.6 A4.2,4.2 0 0 1 25.0,40.4 L25.0,29.2 A4.2,4.2 0 0 1 29.2,25.0 Z"
+        android:strokeColor="#220F172A"
+        android:strokeWidth="0.6">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="44"
-                android:endY="44"
-                android:startX="25.5"
-                android:startY="25.5"
+                android:endX="44.6"
+                android:endY="44.6"
+                android:startX="25.0"
+                android:startY="25.0"
                 android:type="linear">
                 <item
-                    android:color="#FF274E8E"
+                    android:color="#FFFFFFFF"
                     android:offset="0" />
                 <item
-                    android:color="#FF13254B"
+                    android:color="#FFEAF1FA"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 棱镜折角耳 -->
+    <path android:pathData="M38.2,25.0 L38.2,29.2 A2.2,2.2 0 0 0 40.4,31.4 L44.6,31.4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="44.6"
+                android:endY="31.4"
+                android:startX="38.2"
+                android:startY="25.0"
+                android:type="linear">
+                <item
+                    android:color="#FF38BDF8"
+                    android:offset="0" />
+                <item
+                    android:color="#FF818CF8"
+                    android:offset="0.52" />
+                <item
+                    android:color="#FFE879F9"
                     android:offset="1" />
             </gradient>
         </aapt:attr>

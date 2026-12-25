@@ -347,7 +347,7 @@ fun SettingsScreen(
                 onClick = {
                     val jsonStr = SettingsStore.exportJson(savedConfig)
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("CraftCompanionConfig", jsonStr))
+                    cm.setPrimaryClip(ClipData.newPlainText("CraftletConfig", jsonStr))
                     Toast.makeText(context, "配置 JSON 已复制到剪贴板", Toast.LENGTH_SHORT).show()
                 }
             )
