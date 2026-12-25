@@ -15,6 +15,7 @@
 
         <!-- 右上角裁切淡水印 -->
         <ImageView
+            android:id="@+id/widget_brand_watermark"
             android:layout_width="80dp"
             android:layout_height="56dp"
             android:layout_gravity="top|end"
@@ -37,6 +38,7 @@
                 android:padding="6dp">
 
                 <ImageView
+                    android:id="@+id/widget_brand_mark"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:contentDescription="@string/app_name"

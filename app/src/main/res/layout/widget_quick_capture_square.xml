@@ -15,6 +15,7 @@
 
         <!-- 右上角裁切半透明四象限几何水印 -->
         <ImageView
+            android:id="@+id/widget_brand_watermark"
             android:layout_width="96dp"
             android:layout_height="96dp"
             android:layout_gravity="top|end"
@@ -37,6 +38,7 @@
                 android:padding="4dp">
 
                 <ImageView
+                    android:id="@+id/widget_brand_mark"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:contentDescription="@string/app_name"

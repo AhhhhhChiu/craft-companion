@@ -24,6 +24,7 @@
             android:padding="5.5dp">
 
             <ImageView
+                android:id="@+id/widget_brand_mark"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:contentDescription="@string/app_name"

@@ -89,6 +89,11 @@
         </aapt:attr>
     </path>
 
+    <!-- 低保真微缩文档横线 -->
+    <path android:fillColor="#00000000" android:pathData="M28.6,30.0 L35.5,30.0" android:strokeColor="#D90F172A" android:strokeLineCap="round" android:strokeWidth="1.8" />
+    <path android:fillColor="#00000000" android:pathData="M28.6,34.8 L40.6,34.8" android:strokeColor="#8F1E293B" android:strokeLineCap="round" android:strokeWidth="1.5" />
+    <path android:fillColor="#00000000" android:pathData="M28.6,39.0 L37.3,39.0" android:strokeColor="#6B334155" android:strokeLineCap="round" android:strokeWidth="1.5" />
+
     <!-- 棱镜折角耳 -->
     <path android:pathData="M38.2,25.0 L38.2,29.2 A2.2,2.2 0 0 0 40.4,31.4 L44.6,31.4 Z">
         <aapt:attr name="android:fillColor">

@@ -4,7 +4,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 母子反转：经典 Craft 浅樱冰蓝底 -->
+    <!-- 松烟主题：手工宣纸暖白底 -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
@@ -13,15 +13,9 @@
                 android:startX="0"
                 android:startY="0"
                 android:type="linear">
-                <item
-                    android:color="#FFFFF7FF"
-                    android:offset="0" />
-                <item
-                    android:color="#FFF5F7FC"
-                    android:offset="0.52" />
-                <item
-                    android:color="#FFDCE9FF"
-                    android:offset="1" />
+                <item android:color="#FFFCFBF8" android:offset="0" />
+                <item android:color="#FFF4F1EA" android:offset="0.52" />
+                <item android:color="#FFE8E3D9" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>

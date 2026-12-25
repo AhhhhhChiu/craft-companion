@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
@@ -68,9 +69,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.ahhhhhchiu.craftcompanion.data.local.AppLogoStyle
 import com.ahhhhhchiu.craftcompanion.ui.theme.CraftTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -96,20 +99,120 @@ private val CraftNavSlots = listOf(
     NavSlot(Icons.Outlined.Settings, "设置")
 )
 
+private data class LogoCanvasColors(
+    val bgStops: List<Color>,
+    val glowTopLeft: Color?,
+    val glowTopRight: Color?,
+    val borderLight: Color,
+    val borderDark: Color,
+    val quadShadow: Color,
+    val tlStops: List<Color>,
+    val trStops: List<Color>,
+    val blStops: List<Color>,
+    val paperShadow: Color,
+    val paperStops: List<Color>,
+    val paperStroke: Color,
+    val docLinePrimary: Color,
+    val docLineSecondary: Color,
+    val docLineTertiary: Color,
+    val earStops: List<Color>
+)
+
+private fun logoCanvasColors(style: AppLogoStyle): LogoCanvasColors = when (style) {
+    AppLogoStyle.OCEAN -> LogoCanvasColors(
+        bgStops = listOf(Color(0xFF0B1428), Color(0xFF132242), Color(0xFF192E59)),
+        glowTopLeft = Color(0x29DF37F5),
+        glowTopRight = Color(0x3835BCFF),
+        borderLight = Color(0x220B1428),
+        borderDark = Color(0x24FFFFFF),
+        quadShadow = Color(0x38020617),
+        tlStops = listOf(Color(0xFFFF7EF5), Color(0xFFDF37F5)),
+        trStops = listOf(Color(0xFF35BCFF), Color(0xFF0A7BFF)),
+        blStops = listOf(Color(0xFF7074D6), Color(0xFF273C7E)),
+        paperShadow = Color(0x52020617),
+        paperStops = listOf(Color(0xFFFFFFFF), Color(0xFFEAF1FA)),
+        paperStroke = Color(0xCCFFFFFF),
+        docLinePrimary = Color(0xD90F172A),
+        docLineSecondary = Color(0x8F1E293B),
+        docLineTertiary = Color(0x6B334155),
+        earStops = listOf(Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFFE879F9))
+    )
+    AppLogoStyle.GLACIER -> LogoCanvasColors(
+        bgStops = listOf(Color(0xFFFFF7FF), Color(0xFFF5F7FC), Color(0xFFDCE9FF)),
+        glowTopLeft = null,
+        glowTopRight = null,
+        borderLight = Color(0x181E3A8A),
+        borderDark = Color(0x20FFFFFF),
+        quadShadow = Color(0x1A1E3A8A),
+        tlStops = listOf(Color(0xFFFF7EF5), Color(0xFFDF37F5)),
+        trStops = listOf(Color(0xFF35BCFF), Color(0xFF0A7BFF)),
+        blStops = listOf(Color(0xFF5B5FA8), Color(0xFF172A57)),
+        paperShadow = Color(0x381E3A8A),
+        paperStops = listOf(Color(0xFFFFFFFF), Color(0xFFEAF1FA)),
+        paperStroke = Color(0x220F172A),
+        docLinePrimary = Color(0xD90F172A),
+        docLineSecondary = Color(0x8F1E293B),
+        docLineTertiary = Color(0x6B334155),
+        earStops = listOf(Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFFE879F9))
+    )
+    AppLogoStyle.AMBER -> LogoCanvasColors(
+        bgStops = listOf(Color(0xFF181310), Color(0xFF261C16), Color(0xFF33241B)),
+        glowTopLeft = Color(0x2EF43F5E),
+        glowTopRight = Color(0x36F59E0B),
+        borderLight = Color(0x22181310),
+        borderDark = Color(0x24FFFFFF),
+        quadShadow = Color(0x38090503),
+        tlStops = listOf(Color(0xFFFF8C6B), Color(0xFFF43F5E)),
+        trStops = listOf(Color(0xFFFCD34D), Color(0xFFF59E0B)),
+        blStops = listOf(Color(0xFFD97706), Color(0xFF7C2D12)),
+        paperShadow = Color(0x52090503),
+        paperStops = listOf(Color(0xFFFFFFFE), Color(0xFFFDF2E3)),
+        paperStroke = Color(0xCCFFFFFF),
+        docLinePrimary = Color(0xD929150B),
+        docLineSecondary = Color(0x8F432312),
+        docLineTertiary = Color(0x6B5C341D),
+        earStops = listOf(Color(0xFFFBBF24), Color(0xFFFB7185), Color(0xFFF43F5E))
+    )
+    AppLogoStyle.INK -> LogoCanvasColors(
+        bgStops = listOf(Color(0xFFFCFBF8), Color(0xFFF4F1EA), Color(0xFFE8E3D9)),
+        glowTopLeft = null,
+        glowTopRight = null,
+        borderLight = Color(0x1C18181B),
+        borderDark = Color(0x22FFFFFF),
+        quadShadow = Color(0x1818181B),
+        tlStops = listOf(Color(0xFF2E2E33), Color(0xFF18181B)),
+        trStops = listOf(Color(0xFF52525B), Color(0xFF3A3A40)),
+        blStops = listOf(Color(0xFF3F3F46), Color(0xFF242428)),
+        paperShadow = Color(0x3018181B),
+        paperStops = listOf(Color(0xFFFFFFFF), Color(0xFFF4F1EA)),
+        paperStroke = Color(0x2618181B),
+        docLinePrimary = Color(0xE018181B),
+        docLineSecondary = Color(0x9427272A),
+        docLineTertiary = Color(0x6E3F3F46),
+        earStops = listOf(Color(0xFFA1A1AA), Color(0xFF71717A), Color(0xFF52525B))
+    )
+}
+
 /**
- * 纯 Compose Canvas 原生矢量直绘的顶栏 Craftlet Logo（26dp，方案 1：3/4 Craft 原装积木 + 1/4 微浮出折角白纸与棱镜折耳），
- * 1:1 对齐主桌面图标深海藏青宝石底座与双极光微晕，在任意 DPI 下像素级锐利。
+ * 纯 Compose Canvas 原生矢量直绘的 Craftlet Logo（方案 1：3/4 Craft 原装积木 + 1/4 微浮出折角白纸与棱镜折耳），
+ * 支持 4 套可切换配色（深海 / 冰川 / 琥珀 / 松烟）与任意尺寸，在任意 DPI 下像素级锐利。
  */
 @Composable
-fun CraftLogoBadge(modifier: Modifier = Modifier) {
+fun CraftLogoBadge(
+    modifier: Modifier = Modifier,
+    style: AppLogoStyle = AppLogoStyle.OCEAN,
+    badgeSize: Dp = 26.dp,
+    cornerRadius: Dp = 7.5.dp
+) {
     val palette = CraftTheme.palette
-    val shape = RoundedCornerShape(7.5.dp)
+    val colors = remember(style) { logoCanvasColors(style) }
+    val shape = RoundedCornerShape(cornerRadius)
 
     Box(
         modifier = modifier
-            .size(26.dp)
+            .size(badgeSize)
             .shadow(
-                elevation = 2.dp,
+                elevation = if (badgeSize >= 40.dp) 4.dp else 2.dp,
                 shape = shape,
                 ambientColor = Color.Black.copy(alpha = 0.14f),
                 spotColor = Color.Black.copy(alpha = 0.18f)
@@ -117,7 +220,7 @@ fun CraftLogoBadge(modifier: Modifier = Modifier) {
             .clip(shape)
             .border(
                 width = 0.5.dp,
-                color = if (palette.isDark) Color.White.copy(alpha = 0.14f) else Color(0x220B1428),
+                color = if (palette.isDark) colors.borderDark else colors.borderLight,
                 shape = shape
             )
     ) {
@@ -130,34 +233,37 @@ fun CraftLogoBadge(modifier: Modifier = Modifier) {
             val gap = minOf(w, h) * 0.06f
             val halfGap = gap * 0.5f
 
-            // 背景：深海藏青宝石对角渐变
+            // 背景渐变
             drawRect(
                 brush = Brush.linearGradient(
-                    0f to Color(0xFF0B1428),
-                    0.52f to Color(0xFF132242),
-                    1f to Color(0xFF192E59),
+                    0f to colors.bgStops[0],
+                    0.52f to colors.bgStops[1],
+                    1f to colors.bgStops[2],
                     start = Offset.Zero,
                     end = Offset(w, h)
                 )
             )
-            // 左上粉紫极光微晕
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0x29DF37F5), Color(0x000B1428)),
-                    center = Offset(w * 0.22f, h * 0.22f),
-                    radius = minOf(w, h) * 0.54f
+            // 深色底座叠加极光微晕
+            colors.glowTopLeft?.let { glow ->
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(glow, Color.Transparent),
+                        center = Offset(w * 0.22f, h * 0.22f),
+                        radius = minOf(w, h) * 0.54f
+                    )
                 )
-            )
-            // 右上天蓝极光微晕
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0x3835BCFF), Color(0x000B1428)),
-                    center = Offset(w * 0.78f, h * 0.24f),
-                    radius = minOf(w, h) * 0.54f
+            }
+            colors.glowTopRight?.let { glow ->
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(glow, Color.Transparent),
+                        center = Offset(w * 0.78f, h * 0.24f),
+                        radius = minOf(w, h) * 0.54f
+                    )
                 )
-            )
+            }
 
-            // 左上象限：亮粉紫 1/4 圆弧
+            // 左上象限：1/4 圆弧
             val tlX = cx - halfGap
             val tlY = cy - halfGap
             val tlPath = Path().apply {
@@ -174,13 +280,13 @@ fun CraftLogoBadge(modifier: Modifier = Modifier) {
             drawPath(
                 path = tlPath,
                 brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFFFF7EF5), Color(0xFFDF37F5)),
+                    colors = colors.tlStops,
                     start = Offset(tlX - r, tlY - r),
                     end = Offset(tlX, tlY)
                 )
             )
 
-            // 右上象限：电光天蓝 K 翼
+            // 右上象限：K 翼
             val trX = cx + halfGap
             val trBottomY = cy - halfGap
             val trCenterY = trBottomY - r
@@ -198,13 +304,13 @@ fun CraftLogoBadge(modifier: Modifier = Modifier) {
             drawPath(
                 path = trPath,
                 brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF35BCFF), Color(0xFF0A7BFF)),
+                    colors = colors.trStops,
                     start = Offset(trX + r, trCenterY),
                     end = Offset(trX, trBottomY)
                 )
             )
 
-            // 左下象限：皇家靛蓝
+            // 左下象限
             val blX = cx - halfGap
             val blY = cy + halfGap
             val blPath = Path().apply {
@@ -222,13 +328,13 @@ fun CraftLogoBadge(modifier: Modifier = Modifier) {
             drawPath(
                 path = blPath,
                 brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF7074D6), Color(0xFF273C7E)),
+                    colors = colors.blStops,
                     start = Offset(blX - r * 0.9f, blY),
                     end = Offset(blX - r * 0.35f, blY + r)
                 )
             )
 
-            // 右下象限：微浮出纯白折角便签纸页 + 棱镜折耳
+            // 右下象限：微浮出折角便签纸页 + 折耳
             val pLeft = cx + halfGap * 0.65f
             val pTop = cy + halfGap * 0.65f
             val pSize = r * 1.10f
@@ -273,25 +379,49 @@ fun CraftLogoBadge(modifier: Modifier = Modifier) {
             // 纸页暗色偏移阴影
             drawPath(
                 path = buildPaperPath(dx = w * 0.014f, dy = h * 0.032f),
-                color = Color(0x52020617)
+                color = colors.paperShadow
             )
             // 纸页本体
             val paperPath = buildPaperPath()
             drawPath(
                 path = paperPath,
                 brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFFFFFFFF), Color(0xFFEAF1FA)),
+                    colors = colors.paperStops,
                     start = Offset(pLeft, pTop),
                     end = Offset(pRight, pBottom)
                 )
             )
             drawPath(
                 path = paperPath,
-                color = Color(0xCCFFFFFF),
+                color = colors.paperStroke,
                 style = Stroke(width = w * 0.012f)
             )
 
-            // 棱镜折角耳（冰蓝 → 靛蓝 → 粉紫）
+            // 低保真微缩文档横线（标题短粗 + 正文长线 + 收尾中短）
+            val lineXStart = pLeft + pSize * 0.183f
+            drawLine(
+                color = colors.docLinePrimary,
+                start = Offset(lineXStart, pTop + pSize * 0.256f),
+                end = Offset(pLeft + pSize * 0.535f, pTop + pSize * 0.256f),
+                strokeWidth = pSize * 0.092f,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = colors.docLineSecondary,
+                start = Offset(lineXStart, pTop + pSize * 0.500f),
+                end = Offset(pLeft + pSize * 0.796f, pTop + pSize * 0.500f),
+                strokeWidth = pSize * 0.076f,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = colors.docLineTertiary,
+                start = Offset(lineXStart, pTop + pSize * 0.717f),
+                end = Offset(pLeft + pSize * 0.630f, pTop + pSize * 0.717f),
+                strokeWidth = pSize * 0.076f,
+                cap = StrokeCap.Round
+            )
+
+            // 折角耳
             val earPath = Path().apply {
                 moveTo(pRight - fold, pTop)
                 lineTo(pRight - fold, pTop + fold - earR)
@@ -307,9 +437,9 @@ fun CraftLogoBadge(modifier: Modifier = Modifier) {
             drawPath(
                 path = earPath,
                 brush = Brush.linearGradient(
-                    0f to Color(0xFF38BDF8),
-                    0.52f to Color(0xFF818CF8),
-                    1f to Color(0xFFE879F9),
+                    0f to colors.earStops[0],
+                    0.52f to colors.earStops[1],
+                    1f to colors.earStops[2],
                     start = Offset(pRight - fold, pTop),
                     end = Offset(pRight, pTop + fold)
                 )

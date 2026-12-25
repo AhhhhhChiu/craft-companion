@@ -73,12 +73,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ahhhhhchiu.craftcompanion.data.api.CraftConfig
+import com.ahhhhhchiu.craftcompanion.data.local.AppLogoStyle
 import com.ahhhhhchiu.craftcompanion.data.local.DefaultStartTab
 import com.ahhhhhchiu.craftcompanion.data.local.SettingsStore
 import com.ahhhhhchiu.craftcompanion.data.local.ThemeMode
 import com.ahhhhhchiu.craftcompanion.data.local.UiPreferences
 import com.ahhhhhchiu.craftcompanion.data.repo.CaptureFormatter
 import com.ahhhhhchiu.craftcompanion.data.repo.CaptureRepository
+import com.ahhhhhchiu.craftcompanion.ui.components.CraftLogoBadge
+import com.ahhhhhchiu.craftcompanion.ui.theme.AppIconManager
 import com.ahhhhhchiu.craftcompanion.ui.theme.CraftTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -160,6 +163,58 @@ fun SettingsScreen(
                     onClick = { scope.launch { repository.setThemeMode(ThemeMode.DARK) } },
                     modifier = Modifier.weight(1f)
                 )
+            }
+            GroupDivider()
+            // 应用图标配色切换（同步顶栏徽标、主/副桌面图标与小组件）
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "应用图标",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = "同步顶栏与桌面图标",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    AppLogoStyle.entries.forEach { item ->
+                        val selected = uiPrefs.logoStyle == item
+                        LogoStyleCard(
+                            style = item,
+                            selected = selected,
+                            onClick = {
+                                if (!selected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    scope.launch {
+                                        repository.setLogoStyle(item)
+                                        AppIconManager.applyLauncherIcon(context, item)
+                                        Toast.makeText(
+                                            context,
+                                            "已切换为「${item.label}」图标",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
             GroupDivider()
             Row(
@@ -1035,6 +1090,50 @@ private fun ThemePreviewCard(
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) palette.accent else palette.textSecondary
+        )
+    }
+}
+
+@Composable
+private fun LogoStyleCard(
+    style: AppLogoStyle,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = CraftTheme.palette
+    val ringShape = RoundedCornerShape(15.dp)
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(ringShape)
+                .border(
+                    width = if (selected) 2.dp else 0.8.dp,
+                    color = if (selected) palette.accent else Color.Transparent,
+                    shape = ringShape
+                )
+                .padding(3.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            CraftLogoBadge(
+                style = style,
+                badgeSize = 46.dp,
+                cornerRadius = 12.dp
+            )
+        }
+        Text(
+            text = style.label,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) palette.accent else palette.textSecondary
         )

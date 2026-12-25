@@ -3,6 +3,7 @@ package com.ahhhhhchiu.craftcompanion.ui.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -10,7 +11,9 @@ import android.os.Bundle
 import android.util.SizeF
 import android.widget.RemoteViews
 import com.ahhhhhchiu.craftcompanion.R
+import com.ahhhhhchiu.craftcompanion.data.local.SettingsStore
 import com.ahhhhhchiu.craftcompanion.ui.capture.QuickCaptureActivity
+import com.ahhhhhchiu.craftcompanion.ui.theme.AppIconManager
 
 class QuickCaptureWidgetProvider : AppWidgetProvider() {
 
@@ -84,8 +87,18 @@ class QuickCaptureWidgetProvider : AppWidgetProvider() {
         layoutRes: Int,
         pendingIntent: PendingIntent
     ): RemoteViews {
+        val spec = AppIconManager.specFor(SettingsStore.getWidgetLogoStyle(context))
         return RemoteViews(context.packageName, layoutRes).apply {
             setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+            setImageViewResource(R.id.widget_brand_mark, spec.widgetMarkRes)
+            when (layoutRes) {
+                R.layout.widget_quick_capture_wide -> {
+                    setImageViewResource(R.id.widget_brand_watermark, spec.watermarkWideRes)
+                }
+                R.layout.widget_quick_capture_square -> {
+                    setImageViewResource(R.id.widget_brand_watermark, spec.watermarkCardRes)
+                }
+            }
         }
     }
 
@@ -93,5 +106,18 @@ class QuickCaptureWidgetProvider : AppWidgetProvider() {
         private const val COMPACT_WIDTH_THRESHOLD_DP = 105
         private const val SQUARE_HEIGHT_THRESHOLD_DP = 110
         private const val WIDE_WIDTH_THRESHOLD_DP = 240
+
+        fun refreshAll(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(
+                ComponentName(context, QuickCaptureWidgetProvider::class.java)
+            )
+            if (ids.isEmpty()) return
+            val intent = Intent(context, QuickCaptureWidgetProvider::class.java).apply {
+                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            }
+            context.sendBroadcast(intent)
+        }
     }
 }

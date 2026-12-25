@@ -36,10 +36,23 @@ enum class DefaultStartTab(val storageKey: String, val tabIndex: Int) {
     }
 }
 
+enum class AppLogoStyle(val storageKey: String, val label: String) {
+    OCEAN("ocean", "深海"),
+    GLACIER("glacier", "冰川"),
+    AMBER("amber", "琥珀"),
+    INK("ink", "松烟");
+
+    companion object {
+        fun fromKey(key: String?): AppLogoStyle =
+            entries.firstOrNull { it.storageKey == key } ?: OCEAN
+    }
+}
+
 data class UiPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val liquidGlassEnabled: Boolean = true,
-    val defaultStartTab: DefaultStartTab = DefaultStartTab.INBOX
+    val defaultStartTab: DefaultStartTab = DefaultStartTab.INBOX,
+    val logoStyle: AppLogoStyle = AppLogoStyle.OCEAN
 )
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -60,7 +73,8 @@ class SettingsStore(private val context: Context) {
         UiPreferences(
             themeMode = ThemeMode.fromKey(prefs[KEY_THEME_MODE]),
             liquidGlassEnabled = prefs[KEY_LIQUID_GLASS] ?: true,
-            defaultStartTab = DefaultStartTab.fromKey(prefs[KEY_DEFAULT_START_TAB])
+            defaultStartTab = DefaultStartTab.fromKey(prefs[KEY_DEFAULT_START_TAB]),
+            logoStyle = AppLogoStyle.fromKey(prefs[KEY_LOGO_STYLE])
         )
     }
 
@@ -95,6 +109,13 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun setLogoStyle(style: AppLogoStyle) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_LOGO_STYLE] = style.storageKey
+        }
+        saveWidgetLogoStyle(context, style)
+    }
+
     companion object {
         private val KEY_BASE_URL = stringPreferencesKey("base_url")
         private val KEY_TOKEN = stringPreferencesKey("token")
@@ -102,6 +123,23 @@ class SettingsStore(private val context: Context) {
         private val KEY_THEME_MODE = stringPreferencesKey("ui_theme_mode")
         private val KEY_LIQUID_GLASS = booleanPreferencesKey("ui_liquid_glass")
         private val KEY_DEFAULT_START_TAB = stringPreferencesKey("ui_default_start_tab")
+        private val KEY_LOGO_STYLE = stringPreferencesKey("ui_logo_style")
+
+        private const val WIDGET_PREFS_NAME = "craftlet_widget_prefs"
+        private const val WIDGET_KEY_LOGO_STYLE = "logo_style"
+
+        fun saveWidgetLogoStyle(context: Context, style: AppLogoStyle) {
+            context.getSharedPreferences(WIDGET_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(WIDGET_KEY_LOGO_STYLE, style.storageKey)
+                .apply()
+        }
+
+        fun getWidgetLogoStyle(context: Context): AppLogoStyle {
+            val raw = context.getSharedPreferences(WIDGET_PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(WIDGET_KEY_LOGO_STYLE, null)
+            return AppLogoStyle.fromKey(raw)
+        }
 
         private val prettyJson = Json {
             ignoreUnknownKeys = true

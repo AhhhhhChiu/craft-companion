@@ -5,6 +5,7 @@ import com.ahhhhhchiu.craftcompanion.data.api.ConnectionTestResult
 import com.ahhhhhchiu.craftcompanion.data.api.CraftApi
 import com.ahhhhhchiu.craftcompanion.data.api.CraftBlock
 import com.ahhhhhchiu.craftcompanion.data.api.CraftConfig
+import com.ahhhhhchiu.craftcompanion.data.local.AppLogoStyle
 import com.ahhhhhchiu.craftcompanion.data.local.CachedDocDao
 import com.ahhhhhchiu.craftcompanion.data.local.CachedDocEntity
 import com.ahhhhhchiu.craftcompanion.data.local.DefaultStartTab
@@ -67,6 +68,10 @@ class CaptureRepository(
 
     suspend fun setDefaultStartTab(tab: DefaultStartTab) {
         settingsStore.setDefaultStartTab(tab)
+    }
+
+    suspend fun setLogoStyle(style: AppLogoStyle) {
+        settingsStore.setLogoStyle(style)
     }
 
     suspend fun testConnection(config: CraftConfig): Result<ConnectionTestResult> = runCatching {

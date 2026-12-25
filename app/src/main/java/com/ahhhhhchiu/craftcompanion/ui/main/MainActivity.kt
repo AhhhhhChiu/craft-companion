@@ -213,7 +213,7 @@ private fun MainShell(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                CraftLogoBadge()
+                CraftLogoBadge(style = uiPrefs.logoStyle)
                 Text(
                     text = topTitle,
                     style = MaterialTheme.typography.headlineSmall,
