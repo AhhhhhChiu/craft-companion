@@ -24,7 +24,7 @@ interface OutboxDao {
     @Query("SELECT COUNT(*) FROM outbox_items WHERE status = 'PENDING'")
     suspend fun countPending(): Int
 
-    @Query("UPDATE outbox_items SET status = 'PENDING' WHERE status = 'SENDING'")
+    @Query("UPDATE outbox_items SET status = 'PENDING', retry_count = retry_count + 1 WHERE status = 'SENDING'")
     suspend fun resetStuckSending(): Int
 
     @Query("UPDATE outbox_items SET status = 'SENDING' WHERE id = :id")

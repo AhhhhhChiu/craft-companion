@@ -2,9 +2,11 @@ package com.ahhhhhchiu.craftcompanion.data.sync
 
 import com.ahhhhhchiu.craftcompanion.data.api.CraftApi
 import com.ahhhhhchiu.craftcompanion.data.api.CraftApiException
+import com.ahhhhhchiu.craftcompanion.data.api.CraftBlock
 import com.ahhhhhchiu.craftcompanion.data.api.CraftConfig
 import com.ahhhhhchiu.craftcompanion.data.local.OutboxDao
 import com.ahhhhhchiu.craftcompanion.data.local.OutboxItemEntity
+import com.ahhhhhchiu.craftcompanion.data.repo.CaptureFormatter
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -43,7 +45,7 @@ class OutboxSyncEngine(
     private val configProvider: suspend () -> CraftConfig,
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
     private val maxAutoRetries: Int = 8,
-    private val onBeforeMarkSynced: suspend (pageId: String) -> Unit = {}
+    private val onBeforeMarkSynced: suspend (pageId: String, verifiedRemoteBlock: CraftBlock?) -> Unit = { _, _ -> }
 ) {
     private val syncMutex = Mutex()
 
@@ -70,13 +72,28 @@ class OutboxSyncEngine(
 
             store.markSending(item.id)
             try {
+                // 重试或进程重启恢复（retryCount > 0）前，先向远端核实该条目是否已在上一轮超时请求中落盘，杜绝重复插入
+                if (item.retryCount > 0) {
+                    val remoteDoc = api.fetchBlock(
+                        config = config,
+                        blockId = targetPageId,
+                        maxDepth = 1
+                    )
+                    if (isAlreadyAppendedOnRemote(item.markdown, remoteDoc)) {
+                        runCatching { onBeforeMarkSynced(targetPageId, remoteDoc) }
+                        store.markSynced(item.id)
+                        syncedCount++
+                        continue
+                    }
+                }
+
                 api.appendMarkdown(
                     config = config,
                     pageId = targetPageId,
                     markdown = item.markdown
                 )
                 // 先静默拉取最新文档落盘缓存，再标记已同步，彻底消灭条目“先消失再闪现”的竞态
-                runCatching { onBeforeMarkSynced(targetPageId) }
+                runCatching { onBeforeMarkSynced(targetPageId, null) }
                 store.markSynced(item.id)
                 syncedCount++
             } catch (e: CraftApiException) {
@@ -109,5 +126,39 @@ class OutboxSyncEngine(
 
     companion object {
         private const val SYNCED_RETENTION_MILLIS = 24L * 60L * 60L * 1000L
+        private const val VERIFY_TAIL_WINDOW = 20
+        private const val MIN_NORMALIZED_BODY_LENGTH = 4
+
+        internal fun isAlreadyAppendedOnRemote(
+            itemMarkdown: String,
+            remoteDoc: CraftBlock
+        ): Boolean {
+            val expectedFull = itemMarkdown.trim()
+            if (expectedFull.isEmpty()) return false
+
+            val tailBlocks = remoteDoc.content.takeLast(VERIFY_TAIL_WINDOW)
+            if (tailBlocks.isEmpty()) return false
+
+            val expectedFirstLine = expectedFull.lineSequence().first().trim()
+            val expectedParsed = CaptureFormatter.parseEntry(expectedFirstLine)
+
+            return tailBlocks.any { block ->
+                val remoteFull = block.markdown.trim()
+                if (remoteFull.isEmpty()) return@any false
+                if (remoteFull == expectedFull) return@any true
+
+                if (expectedParsed.body.length >= MIN_NORMALIZED_BODY_LENGTH) {
+                    val remoteFirstLine = remoteFull.lineSequence().first().trim()
+                    val remoteParsed = CaptureFormatter.parseEntry(remoteFirstLine)
+                    val dateMatches = expectedParsed.dateBadge == null ||
+                        remoteParsed.dateBadge == null ||
+                        remoteParsed.dateBadge == expectedParsed.dateBadge
+                    if (dateMatches && remoteParsed.body == expectedParsed.body) {
+                        return@any true
+                    }
+                }
+                false
+            }
+        }
     }
 }

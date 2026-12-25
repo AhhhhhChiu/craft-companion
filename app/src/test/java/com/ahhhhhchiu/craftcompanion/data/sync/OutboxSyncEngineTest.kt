@@ -26,7 +26,7 @@ class OutboxSyncEngineTest {
             items.replaceAll {
                 if (it.status == OutboxStatus.SENDING) {
                     count++
-                    it.copy(status = OutboxStatus.PENDING)
+                    it.copy(status = OutboxStatus.PENDING, retryCount = it.retryCount + 1)
                 } else it
             }
             return count
@@ -56,6 +56,7 @@ class OutboxSyncEngineTest {
     }
 
     private class FakeCraftApi(
+        val remoteContent: MutableList<CraftBlock> = mutableListOf(),
         private val onAppend: suspend (pageId: String, markdown: String) -> Unit
     ) : CraftApi {
         val sent = mutableListOf<Pair<String, String>>()
@@ -64,7 +65,7 @@ class OutboxSyncEngineTest {
             ConnectionTestResult(200, "Space", "Inbox")
 
         override suspend fun fetchBlock(config: CraftConfig, blockId: String, maxDepth: Int): CraftBlock =
-            CraftBlock(id = blockId, markdown = "Inbox")
+            CraftBlock(id = blockId, markdown = "Inbox", content = remoteContent.toList())
 
         override suspend fun appendMarkdown(
             config: CraftConfig,
@@ -153,5 +154,75 @@ class OutboxSyncEngineTest {
         assertTrue(outcome is SyncOutcome.FailedPermanent)
         assertEquals(OutboxStatus.FAILED, store.items[0].status)
         assertEquals(OutboxStatus.PENDING, store.items[1].status)
+    }
+
+    @Test
+    fun drainPending_whenPreviousAttemptTimedOutAfterServerWrite_verifiesAndSkipsDuplicatePost() = runTest {
+        val note = "- [2026-12-25] 极氪手机钥匙经常罚站"
+        val store = FakeOutboxStore(
+            listOf(
+                OutboxItemEntity(id = 1, targetPageId = "inbox-1", markdown = note, createdAt = 1000L)
+            )
+        )
+        val remoteBlocks = mutableListOf<CraftBlock>()
+        var postCalls = 0
+        val api = FakeCraftApi(remoteContent = remoteBlocks) { _, markdown ->
+            postCalls++
+            // 模拟服务端其实已落盘，但回包途中因 VPN/网络抖动抛出超时异常
+            if (postCalls == 1) {
+                remoteBlocks += CraftBlock(id = "remote-1", markdown = markdown)
+                throw CraftApiException(null, "timeout after write", isRetryable = true)
+            }
+        }
+        var cachedVerifiedBlock: CraftBlock? = null
+        val engine = OutboxSyncEngine(
+            store = store,
+            api = api,
+            configProvider = { validConfig },
+            nowMillis = { 5000L },
+            onBeforeMarkSynced = { _, verified -> cachedVerifiedBlock = verified }
+        )
+
+        val firstOutcome = engine.drainPending()
+        assertTrue(firstOutcome is SyncOutcome.RetryLater)
+        assertEquals(1, postCalls)
+        assertEquals(1, store.items[0].retryCount)
+
+        // 第二次重试前会核实远端已存在该条目，直接跳过二次 POST 并标记 SYNCED
+        val secondOutcome = engine.drainPending()
+        assertEquals(SyncOutcome.Completed(1), secondOutcome)
+        assertEquals(1, postCalls)
+        assertEquals(OutboxStatus.SYNCED, store.items[0].status)
+        assertEquals(1, cachedVerifiedBlock?.content?.size)
+    }
+
+    @Test
+    fun recoverStuckItems_marksRetryCountAndPreventsDuplicatePostWhenAlreadyOnRemote() = runTest {
+        val note = "- [2026-12-25] 进程中断恢复防重核实"
+        val store = FakeOutboxStore(
+            listOf(
+                OutboxItemEntity(
+                    id = 1,
+                    targetPageId = "inbox-1",
+                    markdown = note,
+                    createdAt = 1000L,
+                    status = OutboxStatus.SENDING,
+                    retryCount = 0
+                )
+            )
+        )
+        val remoteBlocks = mutableListOf(CraftBlock(id = "remote-1", markdown = note))
+        var postCalls = 0
+        val api = FakeCraftApi(remoteContent = remoteBlocks) { _, _ -> postCalls++ }
+        val engine = OutboxSyncEngine(store, api, { validConfig }, nowMillis = { 5000L })
+
+        engine.recoverStuckItems()
+        assertEquals(OutboxStatus.PENDING, store.items[0].status)
+        assertEquals(1, store.items[0].retryCount)
+
+        val outcome = engine.drainPending()
+        assertEquals(SyncOutcome.Completed(1), outcome)
+        assertEquals(0, postCalls)
+        assertEquals(OutboxStatus.SYNCED, store.items[0].status)
     }
 }

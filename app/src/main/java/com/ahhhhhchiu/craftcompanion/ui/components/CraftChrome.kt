@@ -897,7 +897,13 @@ fun CraftBottomNavBar(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(CircleShape)
+                            .then(
+                                if (pillShader == null) {
+                                    Modifier.clip(CircleShape)
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .hazeEffect(state = hazeState, style = pillHazeStyle)
                             .then(
                                 if (pillShader == null) {
@@ -1035,16 +1041,16 @@ fun CraftBottomNavBar(
                 ) {
                     val lensHazeStyle = if (palette.isDark) {
                         HazeStyle(
-                            backgroundColor = Color.Transparent,
-                            tint = HazeTint(Color.White.copy(alpha = 0.04f)),
-                            blurRadius = 2.dp,
+                            backgroundColor = Color(0xFF24242A),
+                            tint = HazeTint(Color(0x6B24242A)),
+                            blurRadius = 10.dp,
                             noiseFactor = 0f
                         )
                     } else {
                         HazeStyle(
-                            backgroundColor = Color.Transparent,
-                            tint = HazeTint(Color.White.copy(alpha = 0.08f)),
-                            blurRadius = 2.dp,
+                            backgroundColor = Color(0xFFF6F7FB),
+                            tint = HazeTint(Color(0x70FFFFFF)),
+                            blurRadius = 10.dp,
                             noiseFactor = 0f
                         )
                     }
@@ -1055,10 +1061,18 @@ fun CraftBottomNavBar(
                             Color.White.copy(alpha = (if (palette.isDark) 0.30f else 0.72f) * currentLift)
                         )
                     )
+                    // 注意：AGSL 激活时禁止提前 clip(CircleShape)，交由 RAISED_LENS_AGSL 末尾 SDF outerAlpha 裁剪，
+                    // 防止向外折射采样踩到圆外 (0,0,0,0) 透明区引发异常边缘光晕。
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(CircleShape)
+                            .then(
+                                if (raisedLensShader == null) {
+                                    Modifier.clip(CircleShape)
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .hazeEffect(state = hazeState, style = lensHazeStyle)
                             .then(
                                 if (raisedLensShader == null) {

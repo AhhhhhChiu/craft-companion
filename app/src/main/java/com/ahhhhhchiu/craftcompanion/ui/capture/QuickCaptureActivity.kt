@@ -76,6 +76,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.atomic.AtomicBoolean
 
 class QuickCaptureActivity : ComponentActivity() {
 
@@ -112,7 +113,7 @@ class QuickCaptureActivity : ComponentActivity() {
                         )
                         finishWithoutTransition()
                     },
-                    onSubmitNote = { text, onDone ->
+                    onSubmitNote = { text, onDone, onFailed ->
                         scope.launch {
                             val ok = repo.enqueueNote(text)
                             if (ok) {
@@ -122,10 +123,12 @@ class QuickCaptureActivity : ComponentActivity() {
                                     Toast.LENGTH_SHORT
                                 ).show()
                                 onDone()
+                            } else {
+                                onFailed()
                             }
                         }
                     },
-                    onSubmitShare = { payload, note, onDone ->
+                    onSubmitShare = { payload, note, onDone, onFailed ->
                         scope.launch {
                             val ok = repo.enqueueShare(
                                 title = payload.title,
@@ -139,6 +142,8 @@ class QuickCaptureActivity : ComponentActivity() {
                                     Toast.LENGTH_SHORT
                                 ).show()
                                 onDone()
+                            } else {
+                                onFailed()
                             }
                         }
                     }
@@ -190,8 +195,8 @@ private fun QuickCaptureOverlay(
     onRemoveShareLink: () -> Unit,
     onDismiss: () -> Unit,
     onOpenSettings: () -> Unit,
-    onSubmitNote: (String, onDone: () -> Unit) -> Unit,
-    onSubmitShare: (SharedPayload, String, onDone: () -> Unit) -> Unit
+    onSubmitNote: (String, onDone: () -> Unit, onFailed: () -> Unit) -> Unit,
+    onSubmitShare: (SharedPayload, String, onDone: () -> Unit, onFailed: () -> Unit) -> Unit
 ) {
     val palette = CraftTheme.palette
     val scope = rememberCoroutineScope()
@@ -206,6 +211,7 @@ private fun QuickCaptureOverlay(
         )
     }
     var submitting by remember { mutableStateOf(false) }
+    val submitGate = remember { AtomicBoolean(false) }
 
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -237,13 +243,18 @@ private fun QuickCaptureOverlay(
     val canSubmit = !submitting && (isShareWithUrl || inputText.isNotBlank())
 
     fun submit() {
-        if (!canSubmit) return
+        if (submitting || (!isShareWithUrl && inputText.isBlank())) return
+        if (!submitGate.compareAndSet(false, true)) return
         submitting = true
         val finishAnim = { dismissSmoothly() }
+        val resetSubmit = {
+            submitting = false
+            submitGate.set(false)
+        }
         if (isShareWithUrl) {
-            onSubmitShare(sharedPayload!!, inputText, finishAnim)
+            onSubmitShare(sharedPayload!!, inputText, finishAnim, resetSubmit)
         } else {
-            onSubmitNote(inputText, finishAnim)
+            onSubmitNote(inputText, finishAnim, resetSubmit)
         }
     }
 

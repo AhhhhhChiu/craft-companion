@@ -57,6 +57,11 @@ class CraftApiClient(
     private val updateJson: Json = defaultUpdateJson()
 ) : CraftApi {
 
+    // 共享连接池，但对非幂等 POST 插入禁用 OkHttp 底层连接故障静默重放，交回 OutboxSyncEngine 先核实再决定重试
+    private val nonIdempotentHttpClient: OkHttpClient = httpClient.newBuilder()
+        .retryOnConnectionFailure(false)
+        .build()
+
     override suspend fun testConnection(config: CraftConfig): ConnectionTestResult =
         withContext(Dispatchers.IO) {
             val normalized = config.normalized()
@@ -111,7 +116,7 @@ class CraftApiClient(
             .post(body)
             .build()
 
-        val responseText = executeRequest(request)
+        val responseText = executeRequest(request, client = nonIdempotentHttpClient)
         json.decodeFromString<InsertBlocksResponse>(responseText)
     }
 
@@ -186,7 +191,7 @@ class CraftApiClient(
             .post(body)
             .build()
 
-        val responseText = executeRequest(request)
+        val responseText = executeRequest(request, client = nonIdempotentHttpClient)
         json.decodeFromString<InsertBlocksResponse>(responseText)
     }
 
@@ -302,9 +307,12 @@ class CraftApiClient(
         return builder
     }
 
-    private fun executeRequest(request: Request): String {
+    private fun executeRequest(
+        request: Request,
+        client: OkHttpClient = httpClient
+    ): String {
         return try {
-            httpClient.newCall(request).execute().use { response ->
+            client.newCall(request).execute().use { response ->
                 val bodyString = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     val code = response.code

@@ -26,10 +26,10 @@ class AppContainer(app: Application) {
         store = RoomOutboxStore(database.outboxDao()),
         api = apiClient,
         configProvider = { settingsStore.getConfig() },
-        onBeforeMarkSynced = { pageId ->
+        onBeforeMarkSynced = { pageId, verifiedRemoteBlock ->
             val cfg = settingsStore.getConfig().normalized()
             if (cfg.isConfigured && pageId == cfg.inboxDocId) {
-                val block = apiClient.fetchBlock(cfg, cfg.inboxDocId, maxDepth = 1)
+                val block = verifiedRemoteBlock ?: apiClient.fetchBlock(cfg, cfg.inboxDocId, maxDepth = 1)
                 database.cachedDocDao().upsert(
                     CachedDocEntity(
                         docId = cfg.inboxDocId,

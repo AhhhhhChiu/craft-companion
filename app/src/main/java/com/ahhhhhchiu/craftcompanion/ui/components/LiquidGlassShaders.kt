@@ -162,25 +162,11 @@ internal object LiquidGlassShaders {
             float2 baseCoord = clamp(fragCoord + shift, float2(0.5), maxCoord);
             float4 base = float4(composable.eval(baseCoord));
 
-            // 边缘 RGB 棱镜色散（沿法线镜像切向 normal.yx 分离红蓝通道）
-            float partReachPx = kPartReach * uDensity;
-            float partHoldPx = kPartHold * uDensity;
-            float dispersionPx = 6.0 * uDensity * lift;
-            if (inset < partReachPx && dispersionPx > 0.01) {
-                float2 part = normal.yx * 0.5 * dispersionPx
-                    * (0.6 + 0.4 * abs(normal.y) * max(1.0 - inset / max(partHoldPx, 1.0), 0.0))
-                    * (1.0 - smoothstep(partHoldPx, partReachPx, inset));
-                float4 red = float4(composable.eval(clamp(fragCoord + shift + part, float2(0.5), maxCoord)));
-                float4 blue = float4(composable.eval(clamp(fragCoord + shift - part, float2(0.5), maxCoord)));
-                float widest = max(base.a, max(red.a, blue.a));
-                base = float4(red.r, base.g, blue.b, widest);
-            }
-
             float alpha = max(base.a, 0.0);
             float3 color = base.rgb / max(alpha, 1e-4);
 
-            // 清透水滴饱和度与轻亮度提升
-            color = mix(float3(dot(color, kLuma)), color, 1.35) * mix(1.04, 1.08, uIsDark);
+            // 克制清透的水滴饱和度与轻亮度调节（避免放大底栏文字边缘杂色）
+            color = mix(float3(dot(color, kLuma)), color, 1.06) * mix(1.02, 1.05, uIsDark);
 
             // 两端微暗增强水滴厚度与体积感
             color *= 1.0 - 0.045 * abs(normal.x) * exp(-inset / max(kEndShade * uDensity, 1.0));
@@ -247,23 +233,7 @@ internal object LiquidGlassShaders {
             float2 shift = -normal * depth;
 
             float2 maxCoord = max(uSize - 0.5, float2(0.5));
-            float4 base = float4(composable.eval(clamp(fragCoord + shift, float2(0.5), maxCoord)));
-
-            // 透明底 RGB 通道色散：取三通道最大 alpha，确保无黑边伪影
-            float partReachPx = kPartReach * uDensity;
-            float partHoldPx = kPartHold * uDensity;
-            float dispersionPx = 3.6 * uDensity * lift;
-            float4 outCol = base;
-            if (inset < partReachPx && dispersionPx > 0.01) {
-                float2 part = normal.yx * 0.5 * dispersionPx
-                    * (0.6 + 0.4 * abs(normal.y) * max(1.0 - inset / max(partHoldPx, 1.0), 0.0))
-                    * (1.0 - smoothstep(partHoldPx, partReachPx, inset));
-                float4 red = float4(composable.eval(clamp(fragCoord + shift + part, float2(0.5), maxCoord)));
-                float4 blue = float4(composable.eval(clamp(fragCoord + shift - part, float2(0.5), maxCoord)));
-                float maxA = max(base.a, max(red.a, blue.a));
-                float3 rgb = float3(red.r, base.g, blue.b);
-                outCol = float4(min(rgb, float3(maxA)), maxA);
-            }
+            float4 outCol = float4(composable.eval(clamp(fragCoord + shift, float2(0.5), maxCoord)));
 
             float outerAlpha = clamp(0.5 - d, 0.0, 1.0);
             float a = clamp(outCol.a * outerAlpha, 0.0, 1.0);
