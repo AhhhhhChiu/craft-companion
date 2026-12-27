@@ -43,6 +43,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Description
@@ -101,6 +103,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -126,6 +129,7 @@ data class DocNavEntry(
 )
 
 private sealed interface EditorSheetMode {
+    data class EditDocTitle(val currentTitle: String) : EditorSheetMode
     data class EditBlock(val block: CraftBlock) : EditorSheetMode
     data class InsertAfter(val siblingBlock: CraftBlock) : EditorSheetMode
     data object AppendEnd : EditorSheetMode
@@ -138,7 +142,8 @@ fun DocumentReaderScreen(
     documentRepository: DocumentRepository,
     captureRepository: CaptureRepository,
     onPopBack: () -> Unit,
-    onPushSubPage: (docId: String, title: String) -> Unit
+    onPushSubPage: (docId: String, title: String) -> Unit,
+    onUpdateCurrentTitle: (newTitle: String) -> Unit = {}
 ) {
     val current = docStack.lastOrNull() ?: return
     val isSubPage = docStack.size > 1
@@ -214,9 +219,14 @@ fun DocumentReaderScreen(
     val rawTitle = cachedBlock?.title?.takeIf { it.isNotBlank() }
         ?: cachedBlock?.markdown?.takeIf { it.isNotBlank() }
         ?: current.title
-    val (titleEmoji, cleanTitle) = remember(rawTitle) { BlockTreeUtils.extractLeadingEmoji(rawTitle) }
+    val editableTitle = remember(rawTitle, cachedBlock?.listStyle) {
+        BlockTreeUtils.stripPageTitlePrefix(rawTitle, cachedBlock?.listStyle).ifBlank { rawTitle }
+    }
+    val (titleEmoji, cleanTitle) = remember(editableTitle) { BlockTreeUtils.extractLeadingEmoji(editableTitle) }
     val maxGapPx = with(density) { 62.dp.toPx() }
     val selectedBlockId = (editorMode as? EditorSheetMode.EditBlock)?.block?.id
+    val isEditingDocTitle = editorMode is EditorSheetMode.EditDocTitle
+    val parentDocId = if (docStack.size > 1) docStack[docStack.lastIndex - 1].docId else null
 
     // 全屏无卡片纯净纸面（最大化阅读宽度与视觉呼吸感）
     Box(
@@ -347,6 +357,22 @@ fun DocumentReaderScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .then(
+                                        if (isEditingDocTitle) {
+                                            Modifier
+                                                .background(palette.accentSoft)
+                                                .border(1.dp, palette.accent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .clickable {
+                                        editorMode = EditorSheetMode.EditDocTitle(editableTitle)
+                                    }
+                                    .padding(horizontal = if (isEditingDocTitle) 8.dp else 0.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.Top,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -354,7 +380,7 @@ fun DocumentReaderScreen(
                                     Text(text = emoji, fontSize = 23.sp, modifier = Modifier.padding(top = 2.dp))
                                 }
                                 Text(
-                                    text = cleanTitle.ifBlank { rawTitle },
+                                    text = cleanTitle.ifBlank { editableTitle },
                                     style = MaterialTheme.typography.headlineSmall.copy(
                                         fontSize = 24.sp,
                                         lineHeight = 32.sp,
@@ -546,6 +572,25 @@ fun DocumentReaderScreen(
                 onSave = { text ->
                     scope.launch {
                         when (mode) {
+                            is EditorSheetMode.EditDocTitle -> {
+                                val sanitized = BlockTreeUtils.sanitizeSingleLineTitle(text)
+                                val previousTitle = current.title
+                                editorMode = null
+                                if (sanitized.isNotEmpty()) {
+                                    onUpdateCurrentTitle(sanitized)
+                                }
+                                val res = documentRepository.updateDocumentTitle(
+                                    docId = current.docId,
+                                    newTitle = text,
+                                    parentDocId = parentDocId
+                                )
+                                if (res.isSuccess) {
+                                    showToast("已保存")
+                                } else {
+                                    onUpdateCurrentTitle(previousTitle)
+                                    showToast("保存失败：${res.exceptionOrNull()?.message}")
+                                }
+                            }
                             is EditorSheetMode.EditBlock -> {
                                 editorMode = null
                                 val res = documentRepository.updateBlockText(current.docId, mode.block, text)
@@ -1345,8 +1390,10 @@ private fun BlockEditorSheetContent(
     val haptic = LocalHapticFeedback.current
     val focusRequester = remember { FocusRequester() }
 
+    val isTitleMode = mode is EditorSheetMode.EditDocTitle
     val initialText = remember(mode) {
         when (mode) {
+            is EditorSheetMode.EditDocTitle -> mode.currentTitle
             is EditorSheetMode.EditBlock -> BlockTreeUtils.stripEditableWrappers(
                 markdown = mode.block.markdown,
                 isCallout = mode.block.decorations.contains("callout")
@@ -1366,6 +1413,7 @@ private fun BlockEditorSheetContent(
 
     val sheetTitle = remember(mode) {
         when (mode) {
+            is EditorSheetMode.EditDocTitle -> "编辑文档标题"
             is EditorSheetMode.EditBlock -> {
                 val b = mode.block
                 when {
@@ -1382,6 +1430,7 @@ private fun BlockEditorSheetContent(
             EditorSheetMode.AppendEnd -> "末尾续写"
         }
     }
+    val canSave = fieldValue.text.isNotBlank()
 
     LaunchedEffect(mode) {
         delay(80)
@@ -1464,11 +1513,18 @@ private fun BlockEditorSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(top = 2.dp, bottom = 14.dp)
+                .padding(
+                    top = if (isTitleMode) 6.dp else 2.dp,
+                    bottom = if (isTitleMode) 18.dp else 14.dp
+                )
         ) {
             if (fieldValue.text.isEmpty()) {
                 Text(
-                    text = if (mode is EditorSheetMode.EditBlock) "输入内容…" else "写下新段落…",
+                    text = when (mode) {
+                        is EditorSheetMode.EditDocTitle -> "输入文档标题…"
+                        is EditorSheetMode.EditBlock -> "输入内容…"
+                        else -> "写下新段落…"
+                    },
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 15.5.sp,
                         lineHeight = 25.sp
@@ -1478,15 +1534,41 @@ private fun BlockEditorSheetContent(
             }
             BasicTextField(
                 value = fieldValue,
-                onValueChange = { fieldValue = it },
+                onValueChange = { incoming ->
+                    fieldValue = if (isTitleMode && (incoming.text.contains('\n') || incoming.text.contains('\r'))) {
+                        val cleaned = incoming.text.replace(Regex("[\\r\\n]+"), " ")
+                        incoming.copy(
+                            text = cleaned,
+                            selection = TextRange(
+                                incoming.selection.start.coerceAtMost(cleaned.length),
+                                incoming.selection.end.coerceAtMost(cleaned.length)
+                            )
+                        )
+                    } else {
+                        incoming
+                    }
+                },
                 textStyle = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 15.5.sp,
                     lineHeight = 25.sp,
                     color = palette.textPrimary
                 ),
                 cursorBrush = SolidColor(palette.accent),
-                minLines = 4,
-                maxLines = 8,
+                singleLine = isTitleMode,
+                minLines = if (isTitleMode) 1 else 4,
+                maxLines = if (isTitleMode) 1 else 8,
+                keyboardOptions = if (isTitleMode) {
+                    KeyboardOptions(imeAction = ImeAction.Done)
+                } else {
+                    KeyboardOptions.Default
+                },
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (isTitleMode && canSave) {
+                            onSave(fieldValue.text)
+                        }
+                    }
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester)
@@ -1504,6 +1586,14 @@ private fun BlockEditorSheetContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             when (mode) {
+                is EditorSheetMode.EditDocTitle -> {
+                    Text(
+                        text = "支持开头添加 Emoji 图标",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = palette.textMuted,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
                 is EditorSheetMode.EditBlock -> {
                     if (confirmDelete) {
                         Row(
@@ -1606,7 +1696,6 @@ private fun BlockEditorSheetContent(
                 }
             }
 
-            val canSave = fieldValue.text.isNotBlank()
             val primaryLabel = if (mode is EditorSheetMode.InsertAfter) "插入" else "保存"
             Box(
                 modifier = Modifier

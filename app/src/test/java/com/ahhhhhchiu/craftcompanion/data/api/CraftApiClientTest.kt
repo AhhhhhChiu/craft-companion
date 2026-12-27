@@ -247,4 +247,30 @@ class CraftApiClientTest {
         assertEquals("GET", req.method)
         assertEquals("/links/demo/api/v1/blocks/search?blockId=doc-root&pattern=.", req.path)
     }
+
+    @Test
+    fun updateBlock_documentTitleOnlySerializesIdAndMarkdown() = runTest {
+        val cfg = CraftConfig(
+            baseUrl = server.url("/links/demo/api/v1").toString(),
+            token = "pdk_demo",
+            inboxDocId = "inbox-1"
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"items":[{"id":"doc-1","type":"page","markdown":"🚀 新标题"}]}""")
+        )
+
+        client.updateBlock(
+            cfg,
+            BlockUpdatePayload(
+                id = "doc-1",
+                markdown = "🚀 新标题"
+            )
+        )
+        val req = server.takeRequest()
+        assertEquals("PUT", req.method)
+        assertEquals("/links/demo/api/v1/blocks", req.path)
+        assertEquals("""{"blocks":[{"id":"doc-1","markdown":"🚀 新标题"}]}""", req.body.readUtf8())
+    }
 }

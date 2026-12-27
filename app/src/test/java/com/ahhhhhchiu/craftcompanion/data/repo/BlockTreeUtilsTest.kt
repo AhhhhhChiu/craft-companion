@@ -175,4 +175,20 @@ class BlockTreeUtilsTest {
         assertEquals("1. 示例项", discovered[key]?.title)
         assertEquals("核心定义", discovered[key]?.preview)
     }
+
+    @Test
+    fun stripPageTitlePrefix_handlesTaskAndBulletWhilePreservingEmojiAndNumber() {
+        assertEquals("rxjs是什么？", BlockTreeUtils.stripPageTitlePrefix("- [x] rxjs是什么？", listStyle = "task"))
+        assertEquals("待办子页", BlockTreeUtils.stripPageTitlePrefix("- [ ] 待办子页", listStyle = "task"))
+        assertEquals("列表子页", BlockTreeUtils.stripPageTitlePrefix("- 列表子页", listStyle = "bullet"))
+        assertEquals("🗂 Inbox", BlockTreeUtils.stripPageTitlePrefix("🗂 Inbox", listStyle = null))
+        assertEquals("1. 示例项", BlockTreeUtils.stripPageTitlePrefix("1. 示例项", listStyle = null))
+        assertEquals("- 保留前缀", BlockTreeUtils.stripPageTitlePrefix("- 保留前缀", listStyle = "none"))
+    }
+
+    @Test
+    fun sanitizeSingleLineTitle_collapsesNewlinesAndWhitespace() {
+        assertEquals("新标题 第二行", BlockTreeUtils.sanitizeSingleLineTitle("  新标题\n\r  第二行  "))
+        assertEquals("", BlockTreeUtils.sanitizeSingleLineTitle(" \n\t\r "))
+    }
 }

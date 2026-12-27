@@ -288,6 +288,11 @@ private fun MainShell(
                 },
                 onPushSubPage = { subId, subTitle ->
                     readerStack = readerStack + DocNavEntry(subId, subTitle)
+                },
+                onUpdateCurrentTitle = { newTitle ->
+                    if (readerStack.isNotEmpty()) {
+                        readerStack = readerStack.dropLast(1) + readerStack.last().copy(title = newTitle)
+                    }
                 }
             )
         }

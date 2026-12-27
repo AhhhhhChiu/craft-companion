@@ -307,6 +307,98 @@ class DocumentRepository(
         block
     }
 
+    suspend fun updateDocumentTitle(
+        docId: String,
+        newTitle: String,
+        parentDocId: String? = null
+    ): Result<String> = runCatching {
+        val config = settingsStore.getConfig().normalized()
+        require(config.baseUrl.isNotBlank()) { "请先在设置页配置 Craft 连接" }
+
+        val sanitized = BlockTreeUtils.sanitizeSingleLineTitle(newTitle)
+        require(sanitized.isNotEmpty()) { "标题不能为空" }
+
+        val oldEntity = cachedDocDao.getDoc(docId)
+        val oldRoot = oldEntity?.let {
+            runCatching { json.decodeFromString<CraftBlock>(it.contentJson) }.getOrNull()
+        }
+        val oldIndex = docIndexDao.getById(docId)
+
+        val validParentId = parentDocId?.takeIf { it.isNotBlank() && it != docId }
+        val oldParentEntity = validParentId?.let { cachedDocDao.getDoc(it) }
+        val oldParentRoot = oldParentEntity?.let {
+            runCatching { json.decodeFromString<CraftBlock>(it.contentJson) }.getOrNull()
+        }
+        val oldParentIndex = validParentId?.let { docIndexDao.getById(it) }
+
+        val now = System.currentTimeMillis()
+
+        if (oldEntity != null && oldRoot != null) {
+            val optimisticRoot = oldRoot.copy(
+                title = if (oldRoot.title != null) sanitized else null,
+                markdown = sanitized
+            )
+            cachedDocDao.upsert(
+                oldEntity.copy(
+                    title = sanitized,
+                    contentJson = json.encodeToString(optimisticRoot),
+                    lastSyncedAt = now
+                )
+            )
+        }
+        if (oldIndex != null) {
+            docIndexDao.updateTitle(docId, sanitized, now)
+        }
+        if (validParentId != null && oldParentEntity != null && oldParentRoot != null) {
+            val optimisticParentRoot = BlockTreeUtils.updateBlockInTree(oldParentRoot, docId) { node ->
+                node.copy(
+                    title = if (node.title != null) sanitized else null,
+                    markdown = sanitized
+                )
+            }
+            cachedDocDao.upsert(
+                oldParentEntity.copy(
+                    contentJson = json.encodeToString(optimisticParentRoot),
+                    lastSyncedAt = now
+                )
+            )
+            docIndexDao.updatePreview(
+                validParentId,
+                json.encodeToString(BlockTreeUtils.extractPreviewSnippets(optimisticParentRoot, maxItems = 8))
+            )
+        }
+
+        try {
+            api.updateBlock(
+                config,
+                BlockUpdatePayload(
+                    id = docId,
+                    markdown = sanitized
+                )
+            )
+            if (oldEntity == null) {
+                runCatching { refreshDocument(docId) }
+            }
+        } catch (e: Throwable) {
+            if (oldEntity != null) {
+                cachedDocDao.upsert(oldEntity)
+            }
+            if (oldIndex != null) {
+                docIndexDao.updateTitle(docId, oldIndex.title, oldIndex.updatedAtMs)
+            }
+            if (validParentId != null && oldParentEntity != null) {
+                cachedDocDao.upsert(oldParentEntity)
+                val oldPreview = oldParentIndex?.previewJson
+                if (oldPreview != null) {
+                    docIndexDao.updatePreview(validParentId, oldPreview)
+                }
+            }
+            throw e
+        }
+
+        sanitized
+    }
+
     suspend fun updateBlockText(
         docId: String,
         block: CraftBlock,

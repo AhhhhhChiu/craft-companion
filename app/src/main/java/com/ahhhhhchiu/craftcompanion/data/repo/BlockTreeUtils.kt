@@ -29,6 +29,8 @@ object BlockTreeUtils {
     private val MM_DD_FORMATTER = DateTimeFormatter.ofPattern("MM-dd")
     private val MARKDOWN_LINK_REGEX = Regex("""\[([^\]]+)]\([^)]+\)""")
     private val BLOCK_PREFIX_REGEX = Regex("^(#{1,6}\\s+|[-*+]\\s+\\[[ xX]]\\s+|[-*+]\\s+|\\d+\\.\\s+|>\\s+)")
+    private val TASK_PREFIX_REGEX = Regex("^[-*+]\\s+\\[[ xX]]\\s+")
+    private val BULLET_PREFIX_REGEX = Regex("^[-*+]\\s+")
     private val INLINE_EMPHASIS_REGEX = Regex("""(\*\*|__|\*|_|`)""")
 
     fun updateBlockInTree(
@@ -264,4 +266,22 @@ object BlockTreeUtils {
         }
         return result
     }
+
+    /**
+     * 剥离页面/子页面标题在列表或待办形态下携带的块级标记（如 `- [x] ` 或 `- `），保留前导 Emoji 与数字编号。
+     */
+    fun stripPageTitlePrefix(rawTitle: String, listStyle: String? = null): String {
+        val trimmed = rawTitle.trim()
+        return when (listStyle) {
+            "task" -> trimmed.replace(TASK_PREFIX_REGEX, "").trim()
+            "bullet" -> trimmed.replace(BULLET_PREFIX_REGEX, "").trim()
+            else -> trimmed
+        }
+    }
+
+    /**
+     * 归一化文档/页面标题为单行文本，防止换行符触发 Craft PUT /blocks 多段拆块。
+     */
+    fun sanitizeSingleLineTitle(rawTitle: String): String =
+        rawTitle.replace(Regex("[\\r\\n]+"), " ").replace(Regex("\\s+"), " ").trim()
 }
