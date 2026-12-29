@@ -52,6 +52,10 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -74,9 +78,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,6 +100,7 @@ import com.ahhhhhchiu.craftcompanion.data.repo.CaptureRepository
 import com.ahhhhhchiu.craftcompanion.data.repo.DocumentRepository
 import com.ahhhhhchiu.craftcompanion.ui.capture.QuickCaptureActivity
 import com.ahhhhhchiu.craftcompanion.ui.components.CraftBottomNavBar
+import com.ahhhhhchiu.craftcompanion.ui.components.CraftDocsActionBar
 import com.ahhhhhchiu.craftcompanion.ui.components.CraftLogoBadge
 import com.ahhhhhchiu.craftcompanion.ui.components.McRefreshIndicator
 import com.ahhhhhchiu.craftcompanion.ui.docs.DocNavEntry
@@ -169,6 +176,7 @@ private fun MainShell(
     initialTab: Int
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val palette = CraftTheme.palette
     val hazeState = remember { HazeState() }
@@ -177,8 +185,34 @@ private fun MainShell(
     var showOutboxSheet by remember { mutableStateOf(false) }
     var readerStack by remember { mutableStateOf<List<DocNavEntry>>(emptyList()) }
 
+    var isDocMultiSelect by remember { mutableStateOf(false) }
+    var selectedDocIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var visibleDocIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var isDeletingDocs by remember { mutableStateOf(false) }
+
     val config by repository.configFlow.collectAsStateWithLifecycle(initialValue = CraftConfig())
     val activeOutbox by repository.activeOutboxFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val allDocCards by documentRepository.docCardsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val selectedDocs = remember(allDocCards, selectedDocIds) {
+        allDocCards.filter { it.docId in selectedDocIds }
+    }
+    val allSelectedPinned = remember(selectedDocs) {
+        selectedDocs.isNotEmpty() && selectedDocs.all { it.isPinned }
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != 1 && isDocMultiSelect) {
+            isDocMultiSelect = false
+            selectedDocIds = emptySet()
+        }
+    }
+
+    BackHandler(enabled = selectedTab == 1 && isDocMultiSelect && readerStack.isEmpty()) {
+        isDocMultiSelect = false
+        selectedDocIds = emptySet()
+    }
 
     val appName = stringResource(R.string.app_name)
     val topTitle = when (selectedTab) {
@@ -203,7 +237,8 @@ private fun MainShell(
                     }
                 )
         ) {
-            // 极简顶栏（固定 44dp 高度，3 个 Tab 像素级等高，刷新已改为下拉彩蛋）
+            // 极简顶栏（固定 44dp 高度，3 个 Tab 像素级等高，多选态切换为上下文操作栏）
+            val showMultiSelectHeader = selectedTab == 1 && isDocMultiSelect
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -211,14 +246,71 @@ private fun MainShell(
                     .padding(horizontal = 16.dp, vertical = 6.dp)
                     .height(44.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                CraftLogoBadge(style = uiPrefs.logoStyle)
-                Text(
-                    text = topTitle,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = palette.textPrimary
-                )
+                if (showMultiSelectHeader) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(palette.paper)
+                                .clickable {
+                                    isDocMultiSelect = false
+                                    selectedDocIds = emptySet()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "退出多选",
+                                tint = palette.textPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Text(
+                            text = "已选 ${selectedDocIds.size} 项",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = palette.textPrimary
+                        )
+                    }
+
+                    val allVisibleSelected = visibleDocIds.isNotEmpty() && visibleDocIds.all { it in selectedDocIds }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(palette.accentSoft)
+                            .clickable(enabled = visibleDocIds.isNotEmpty()) {
+                                selectedDocIds = if (allVisibleSelected) {
+                                    emptySet()
+                                } else {
+                                    visibleDocIds.toSet()
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (allVisibleSelected) "取消全选" else "全选",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.accent
+                        )
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CraftLogoBadge(style = uiPrefs.logoStyle)
+                        Text(
+                            text = topTitle,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = palette.textPrimary
+                        )
+                    }
+                }
             }
 
             // Tab 丝滑交叉淡入切换
@@ -245,7 +337,25 @@ private fun MainShell(
                         onOpenDocument = { docId, title ->
                             readerStack = listOf(DocNavEntry(docId, title))
                         },
-                        onGoToSettings = { selectedTab = 2 }
+                        onGoToSettings = { selectedTab = 2 },
+                        isMultiSelect = isDocMultiSelect,
+                        selectedDocIds = selectedDocIds,
+                        onEnterMultiSelect = { docId ->
+                            isDocMultiSelect = true
+                            selectedDocIds = setOf(docId)
+                        },
+                        onToggleDocSelection = { docId ->
+                            val next = if (docId in selectedDocIds) {
+                                selectedDocIds - docId
+                            } else {
+                                selectedDocIds + docId
+                            }
+                            selectedDocIds = next
+                            if (next.isEmpty()) {
+                                isDocMultiSelect = false
+                            }
+                        },
+                        onVisibleDocIdsChanged = { visibleDocIds = it }
                     )
                     else -> SettingsScreen(
                         repository = repository,
@@ -255,23 +365,134 @@ private fun MainShell(
             }
         }
 
-        // 悬浮液态玻璃底栏（支持凸透镜放大与光学折射拖动）
-        CraftBottomNavBar(
-            selectedTab = selectedTab,
-            onSelectTab = { selectedTab = it },
-            onQuickCapture = {
-                context.startActivity(
-                    Intent(context, QuickCaptureActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-                    }
-                )
-            },
-            hazeState = hazeState,
-            liquidGlassEnabled = uiPrefs.liquidGlassEnabled,
+        // 悬浮液态玻璃底栏（多选模式下原地平滑替换为同等尺寸的操作胶囊）
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-        )
+        ) {
+            if (selectedTab == 1 && isDocMultiSelect) {
+                CraftDocsActionBar(
+                    selectedCount = selectedDocIds.size,
+                    allPinned = allSelectedPinned,
+                    hazeState = hazeState,
+                    liquidGlassEnabled = uiPrefs.liquidGlassEnabled,
+                    onCopyTitle = {
+                        val text = selectedDocs.joinToString("\n") { it.title }
+                        clipboard.setText(AnnotatedString(text))
+                        Toast.makeText(
+                            context,
+                            if (selectedDocs.size == 1) "已复制标题" else "已复制 ${selectedDocs.size} 个标题",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onCopyId = {
+                        val text = selectedDocs.joinToString("\n") { it.docId }
+                        clipboard.setText(AnnotatedString(text))
+                        Toast.makeText(
+                            context,
+                            if (selectedDocs.size == 1) "已复制文档 ID" else "已复制 ${selectedDocs.size} 个文档 ID",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onCopyTitleAndId = {
+                        val text = selectedDocs.joinToString("\n\n") { "${it.title}\n${it.docId}" }
+                        clipboard.setText(AnnotatedString(text))
+                        Toast.makeText(
+                            context,
+                            "已复制标题与 ID（${selectedDocs.size} 项）",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onTogglePin = {
+                        val targetPinned = !allSelectedPinned
+                        val ids = selectedDocIds.toList()
+                        scope.launch {
+                            documentRepository.setPinnedBatch(ids, targetPinned)
+                            Toast.makeText(
+                                context,
+                                if (targetPinned) "已置顶 ${ids.size} 篇文档" else "已取消置顶 ${ids.size} 篇文档",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            isDocMultiSelect = false
+                            selectedDocIds = emptySet()
+                        }
+                    },
+                    onDelete = { showDeleteConfirm = true }
+                )
+            } else {
+                CraftBottomNavBar(
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    onQuickCapture = {
+                        context.startActivity(
+                            Intent(context, QuickCaptureActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                            }
+                        )
+                    },
+                    hazeState = hazeState,
+                    liquidGlassEnabled = uiPrefs.liquidGlassEnabled
+                )
+            }
+        }
+
+        if (showDeleteConfirm) {
+            AlertDialog(
+                onDismissRequest = { if (!isDeletingDocs) showDeleteConfirm = false },
+                containerColor = palette.paper,
+                title = {
+                    Text(
+                        text = "删除 ${selectedDocIds.size} 篇文档？",
+                        color = palette.textPrimary
+                    )
+                },
+                text = {
+                    Text(
+                        text = "将通过 Craft API 把所选文档移至废纸篓，并清除本地缓存。",
+                        color = palette.textSecondary
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !isDeletingDocs,
+                        onClick = {
+                            val ids = selectedDocIds.toList()
+                            isDeletingDocs = true
+                            scope.launch {
+                                val res = documentRepository.deleteDocuments(ids)
+                                isDeletingDocs = false
+                                showDeleteConfirm = false
+                                res.onSuccess {
+                                    Toast.makeText(context, "已删除 ${ids.size} 篇文档", Toast.LENGTH_SHORT).show()
+                                    isDocMultiSelect = false
+                                    selectedDocIds = emptySet()
+                                }.onFailure { err ->
+                                    Toast.makeText(
+                                        context,
+                                        "删除失败：${err.message ?: "请检查网络或 API 权限"}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = if (isDeletingDocs) "删除中..." else "确认删除",
+                            color = palette.error
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !isDeletingDocs,
+                        onClick = { showDeleteConfirm = false }
+                    ) {
+                        Text("取消", color = palette.textSecondary)
+                    }
+                }
+            )
+        }
 
         // 全屏专注阅读与单块轻编辑层（自然滑入覆盖底栏）
         AnimatedVisibility(

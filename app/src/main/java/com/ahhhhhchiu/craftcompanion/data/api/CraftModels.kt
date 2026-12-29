@@ -140,6 +140,11 @@ data class DeleteBlocksRequest(
 )
 
 @Serializable
+data class DeleteDocumentsRequest(
+    val documentIds: List<String>
+)
+
+@Serializable
 data class BlockPathNode(
     val id: String = "",
     val content: String = ""

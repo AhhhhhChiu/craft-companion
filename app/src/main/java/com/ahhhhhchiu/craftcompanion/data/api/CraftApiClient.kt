@@ -42,6 +42,10 @@ interface CraftApi {
         throw UnsupportedOperationException("deleteBlocks not implemented")
     }
 
+    suspend fun deleteDocuments(config: CraftConfig, documentIds: List<String>) {
+        throw UnsupportedOperationException("deleteDocuments not implemented")
+    }
+
     suspend fun searchWithinBlock(
         config: CraftConfig,
         blockId: String,
@@ -224,6 +228,25 @@ class CraftApiClient(
 
         val url = buildUrl(normalized.baseUrl, listOf("blocks"))
         val body = json.encodeToString(DeleteBlocksRequest(blockIds = cleanIds))
+            .toRequestBody(JSON_MEDIA_TYPE)
+        val request = buildRequest(url, normalized.token)
+            .delete(body)
+            .build()
+
+        executeRequest(request)
+    }
+
+    override suspend fun deleteDocuments(
+        config: CraftConfig,
+        documentIds: List<String>
+    ): Unit = withContext(Dispatchers.IO) {
+        val normalized = config.normalized()
+        requireBaseUrl(normalized)
+        val cleanIds = documentIds.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleanIds.isEmpty()) return@withContext
+
+        val url = buildUrl(normalized.baseUrl, listOf("documents"))
+        val body = json.encodeToString(DeleteDocumentsRequest(documentIds = cleanIds))
             .toRequestBody(JSON_MEDIA_TYPE)
         val request = buildRequest(url, normalized.token)
             .delete(body)

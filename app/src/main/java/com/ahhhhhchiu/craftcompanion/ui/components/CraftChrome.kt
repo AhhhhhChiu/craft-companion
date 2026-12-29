@@ -28,11 +28,19 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1178,6 +1186,261 @@ fun CraftBottomNavBar(
                 tint = palette.coreFg,
                 modifier = Modifier.size(20.dp)
             )
+        }
+    }
+}
+
+/**
+ * 文档多选模式底部浮动操作胶囊：
+ * 与 CraftBottomNavBar 左侧导航胶囊保持完全一致的尺寸（212dp × 52dp）与液态玻璃材质，
+ * 3 个等宽槽位分别对应：复制（标题/ID）、置顶/取消置顶、删除。
+ */
+@Composable
+fun CraftDocsActionBar(
+    selectedCount: Int,
+    allPinned: Boolean,
+    hazeState: HazeState,
+    liquidGlassEnabled: Boolean,
+    onCopyTitle: () -> Unit,
+    onCopyId: () -> Unit,
+    onCopyTitleAndId: () -> Unit,
+    onTogglePin: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = CraftTheme.palette
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    var showCopyMenu by remember { mutableStateOf(false) }
+
+    val isApi33 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val pillShader = if (liquidGlassEnabled && isApi33) {
+        rememberLiquidGlassShader(LiquidGlassShaders.PILL_GLASS_AGSL)
+    } else null
+
+    val pillWidthDp = 212.dp
+    val barHeightDp = 52.dp
+    val innerPaddingDp = 4.dp
+    val densityPx = density.density
+    val pillWidthPx = with(density) { pillWidthDp.toPx() }
+    val barHeightPx = with(density) { barHeightDp.toPx() }
+    val glowRadiusPx = with(density) { 32.dp.toPx() }
+    val pillShadowColor = if (palette.isDark) Color.Black.copy(alpha = 0.42f) else Color(0x220F172A)
+
+    val restingPillEffect = remember(pillShader, pillWidthPx, barHeightPx, densityPx, palette.isDark, glowRadiusPx) {
+        if (pillShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pillShader.setFloatUniform("uSize", pillWidthPx, barHeightPx)
+            pillShader.setFloatUniform("uDensity", densityPx)
+            pillShader.setFloatUniform("uIsDark", if (palette.isDark) 1f else 0f)
+            pillShader.setFloatUniform("uGlow", pillWidthPx * 0.5f, barHeightPx * 0.5f, 0f, glowRadiusPx)
+            LiquidGlassShaders.createRuntimeShaderEffect(pillShader)
+        } else {
+            null
+        }
+    }
+
+    val currentOnCopyTitle by rememberUpdatedState(onCopyTitle)
+    val currentOnCopyId by rememberUpdatedState(onCopyId)
+    val currentOnCopyTitleAndId by rememberUpdatedState(onCopyTitleAndId)
+    val currentOnTogglePin by rememberUpdatedState(onTogglePin)
+    val currentOnDelete by rememberUpdatedState(onDelete)
+
+    val enabled = selectedCount > 0
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .width(pillWidthDp)
+                .height(barHeightDp)
+        ) {
+            // 玻璃胶囊底座（与 CraftBottomNavBar Layer 0 一致）
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(0f)
+                    .shadow(
+                        elevation = if (liquidGlassEnabled) 14.dp else 8.dp,
+                        shape = CircleShape,
+                        ambientColor = pillShadowColor,
+                        spotColor = pillShadowColor
+                    )
+                    .graphicsLayer {
+                        renderEffect = if (liquidGlassEnabled && pillShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            restingPillEffect
+                        } else {
+                            null
+                        }
+                    }
+            ) {
+                if (liquidGlassEnabled) {
+                    val pillHazeStyle = if (palette.isDark) {
+                        HazeStyle(
+                            backgroundColor = Color(0xFF24242A),
+                            tint = HazeTint(Color(0x8A24242A)),
+                            blurRadius = 15.dp,
+                            noiseFactor = 0.015f
+                        )
+                    } else {
+                        HazeStyle(
+                            backgroundColor = Color(0xFFF6F7FB),
+                            tint = HazeTint(Color(0x8CFFFFFF)),
+                            blurRadius = 15.dp,
+                            noiseFactor = 0.012f
+                        )
+                    }
+                    val fallbackRim = if (palette.isDark) {
+                        Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.08f))
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.92f), Color(0x160F172A))
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (pillShader == null) Modifier.clip(CircleShape) else Modifier)
+                            .hazeEffect(state = hazeState, style = pillHazeStyle)
+                            .then(if (pillShader == null) Modifier.border(0.8.dp, fallbackRim, CircleShape) else Modifier)
+                    )
+                } else {
+                    val solidBg = if (palette.isDark) Color(0xF726262B) else Color(0xF7FFFFFF)
+                    val borderColor = if (palette.isDark) Color.White.copy(alpha = 0.12f) else Color(0x160F172A)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(solidBg)
+                            .border(0.6.dp, borderColor, CircleShape)
+                    )
+                }
+            }
+
+            // 3 个等宽操作槽位
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPaddingDp)
+                    .zIndex(2f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 1. 复制（标题 / ID / 标题+ID）
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .clickable(enabled = enabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showCopyMenu = true
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = "复制",
+                        tint = if (enabled) palette.textPrimary else palette.textMuted,
+                        modifier = Modifier.size(22.dp)
+                    )
+
+                    DropdownMenu(
+                        expanded = showCopyMenu,
+                        onDismissRequest = { showCopyMenu = false },
+                        containerColor = palette.paper,
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "复制标题",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textPrimary
+                                )
+                            },
+                            onClick = {
+                                showCopyMenu = false
+                                currentOnCopyTitle()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "复制文档 ID",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textPrimary
+                                )
+                            },
+                            onClick = {
+                                showCopyMenu = false
+                                currentOnCopyId()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "复制标题 + ID",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textPrimary
+                                )
+                            },
+                            onClick = {
+                                showCopyMenu = false
+                                currentOnCopyTitleAndId()
+                            }
+                        )
+                    }
+                }
+
+                // 2. 置顶 / 取消置顶
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .clickable(enabled = enabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            currentOnTogglePin()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (allPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                        contentDescription = if (allPinned) "取消置顶" else "置顶",
+                        tint = when {
+                            !enabled -> palette.textMuted
+                            allPinned -> palette.accent
+                            else -> palette.textPrimary
+                        },
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                // 3. 删除
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .clickable(enabled = enabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            currentOnDelete()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = "删除",
+                        tint = if (enabled) palette.error else palette.textMuted,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
         }
     }
 }

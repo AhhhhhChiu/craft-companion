@@ -3,8 +3,10 @@ package com.ahhhhhchiu.craftcompanion.ui.docs
 import android.widget.Toast
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -91,7 +93,12 @@ fun DocsScreen(
     repository: DocumentRepository,
     config: CraftConfig,
     onOpenDocument: (docId: String, title: String) -> Unit,
-    onGoToSettings: () -> Unit
+    onGoToSettings: () -> Unit,
+    isMultiSelect: Boolean = false,
+    selectedDocIds: Set<String> = emptySet(),
+    onEnterMultiSelect: (docId: String) -> Unit = {},
+    onToggleDocSelection: (docId: String) -> Unit = {},
+    onVisibleDocIdsChanged: (List<String>) -> Unit = {}
 ) {
     val palette = CraftTheme.palette
     val context = LocalContext.current
@@ -209,6 +216,10 @@ fun DocsScreen(
     }
     val restDocs = remember(filteredDocs, selectedFilter) {
         if (selectedFilter == FILTER_ALL) filteredDocs.filterNot { it.isPinned } else filteredDocs
+    }
+
+    LaunchedEffect(filteredDocs) {
+        onVisibleDocIdsChanged(filteredDocs.map { it.docId })
     }
 
     // 仅在滑动静止时触发缩略预览拉取与批量落盘，确保滚动期间 0 写库、0 重组抖动
@@ -488,15 +499,23 @@ fun DocsScreen(
                             key = { "$KEY_PREFIX_DOC${it.docId}" },
                             contentType = { "doc_card" }
                         ) { doc ->
+                            val isSelected = isMultiSelect && doc.docId in selectedDocIds
                             CraftMiniPreviewCard(
                                 doc = doc,
-                                onClick = { onOpenDocument(doc.docId, doc.title) },
-                                onTogglePin = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val nextLabel = if (doc.isPinned) "已取消置顶" else "已置顶"
-                                    scope.launch {
-                                        repository.togglePin(doc.docId)
-                                        Toast.makeText(context, nextLabel, Toast.LENGTH_SHORT).show()
+                                isSelected = isSelected,
+                                onClick = {
+                                    if (isMultiSelect) {
+                                        onToggleDocSelection(doc.docId)
+                                    } else {
+                                        onOpenDocument(doc.docId, doc.title)
+                                    }
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (isMultiSelect) {
+                                        onToggleDocSelection(doc.docId)
+                                    } else {
+                                        onEnterMultiSelect(doc.docId)
                                     }
                                 }
                             )
@@ -554,7 +573,7 @@ fun DocsScreen(
                                         )
                                         Text(
                                             text = if (selectedFilter == FILTER_PINNED) {
-                                                "长按任意文档卡片或在阅读页右上角即可置顶"
+                                                "长按任意文档卡片后点击置顶，或在阅读页右上角置顶"
                                             } else {
                                                 "下拉刷新以同步最新文档目录"
                                             },
@@ -571,15 +590,23 @@ fun DocsScreen(
                             key = { "$KEY_PREFIX_DOC${it.docId}" },
                             contentType = { "doc_card" }
                         ) { doc ->
+                            val isSelected = isMultiSelect && doc.docId in selectedDocIds
                             CraftMiniPreviewCard(
                                 doc = doc,
-                                onClick = { onOpenDocument(doc.docId, doc.title) },
-                                onTogglePin = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val nextLabel = if (doc.isPinned) "已取消置顶" else "已置顶"
-                                    scope.launch {
-                                        repository.togglePin(doc.docId)
-                                        Toast.makeText(context, nextLabel, Toast.LENGTH_SHORT).show()
+                                isSelected = isSelected,
+                                onClick = {
+                                    if (isMultiSelect) {
+                                        onToggleDocSelection(doc.docId)
+                                    } else {
+                                        onOpenDocument(doc.docId, doc.title)
+                                    }
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (isMultiSelect) {
+                                        onToggleDocSelection(doc.docId)
+                                    } else {
+                                        onEnterMultiSelect(doc.docId)
                                     }
                                 }
                             )
@@ -634,28 +661,40 @@ private fun FolderChip(
 /**
  * Craft 官方风格极致纯净纵长微缩纸面卡片：
  * 去除星标、时间与状态绿点等视觉噪音，仅保留标题 + 微缩装饰正文 + 底部柔光渐隐遮罩。
- * 长按卡片可快捷置顶 / 取消置顶。
+ * 长按卡片进入多选模式，选中态仅以强调色高亮边框区分。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CraftMiniPreviewCard(
     doc: DocCardItem,
+    isSelected: Boolean,
     onClick: () -> Unit,
-    onTogglePin: () -> Unit
+    onLongClick: () -> Unit
 ) {
     val palette = CraftTheme.palette
     val shape = RoundedCornerShape(16.dp)
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 0.975f else 1f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
+        label = "card_select_scale"
+    )
+    val borderWidth = if (isSelected) 1.8.dp else 0.75.dp
+    val borderColor = if (isSelected) palette.accent else palette.border
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(214.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(shape)
             .background(palette.paper)
-            .border(0.75.dp, palette.border, shape)
+            .border(borderWidth, borderColor, shape)
             .combinedClickable(
                 onClick = onClick,
-                onLongClick = onTogglePin
+                onLongClick = onLongClick
             )
     ) {
         Column(

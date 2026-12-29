@@ -20,4 +20,7 @@ interface CachedDocDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(doc: CachedDocEntity)
+
+    @Query("DELETE FROM cached_docs WHERE doc_id IN (:docIds)")
+    suspend fun deleteByIds(docIds: List<String>)
 }

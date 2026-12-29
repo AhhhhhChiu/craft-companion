@@ -32,6 +32,12 @@ interface DocIndexDao {
     @Query("UPDATE doc_index SET is_pinned = :pinned WHERE doc_id = :docId")
     suspend fun updatePinned(docId: String, pinned: Boolean)
 
+    @Query("UPDATE doc_index SET is_pinned = :pinned WHERE doc_id IN (:docIds)")
+    suspend fun updatePinnedBatch(docIds: List<String>, pinned: Boolean)
+
+    @Query("DELETE FROM doc_index WHERE doc_id IN (:docIds)")
+    suspend fun deleteByIds(docIds: List<String>)
+
     @Query("UPDATE doc_index SET title = :title, updated_at_ms = :updatedAtMs WHERE doc_id = :docId")
     suspend fun updateTitle(docId: String, title: String, updatedAtMs: Long)
 

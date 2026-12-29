@@ -287,6 +287,30 @@ class DocumentRepository(
         }
     }
 
+    suspend fun setPinnedBatch(docIds: List<String>, pinned: Boolean) {
+        val cleanIds = docIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleanIds.isEmpty()) return
+        docIndexDao.updatePinnedBatch(cleanIds, pinned)
+        if (pinned) {
+            appScope.launch(Dispatchers.IO) {
+                cleanIds.forEach { docId ->
+                    runCatching { refreshDocument(docId) }
+                }
+            }
+        }
+    }
+
+    suspend fun deleteDocuments(docIds: List<String>): Result<Unit> = runCatching {
+        val cleanIds = docIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleanIds.isEmpty()) return@runCatching
+        val config = settingsStore.getConfig().normalized()
+        require(config.baseUrl.isNotBlank()) { "请先在设置页配置 Craft 连接" }
+
+        api.deleteDocuments(config, cleanIds)
+        docIndexDao.deleteByIds(cleanIds)
+        cachedDocDao.deleteByIds(cleanIds)
+    }
+
     suspend fun refreshDocument(docId: String): Result<CraftBlock> = runCatching {
         val config = settingsStore.getConfig().normalized()
         require(config.baseUrl.isNotBlank()) { "请先在设置页配置 Craft 连接" }
