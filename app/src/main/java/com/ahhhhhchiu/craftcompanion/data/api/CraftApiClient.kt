@@ -18,7 +18,11 @@ interface CraftApi {
     suspend fun fetchBlock(config: CraftConfig, blockId: String, maxDepth: Int = 1): CraftBlock
     suspend fun appendMarkdown(config: CraftConfig, pageId: String, markdown: String): InsertBlocksResponse
 
-    suspend fun listDocuments(config: CraftConfig, folderId: String? = null): List<CraftDocumentSummary> {
+    suspend fun listDocuments(
+        config: CraftConfig,
+        folderId: String? = null,
+        location: String? = null
+    ): List<CraftDocumentSummary> {
         throw UnsupportedOperationException("listDocuments not implemented")
     }
 
@@ -126,7 +130,8 @@ class CraftApiClient(
 
     override suspend fun listDocuments(
         config: CraftConfig,
-        folderId: String?
+        folderId: String?,
+        location: String?
     ): List<CraftDocumentSummary> = withContext(Dispatchers.IO) {
         val normalized = config.normalized()
         requireBaseUrl(normalized)
@@ -135,6 +140,8 @@ class CraftApiClient(
             put("fetchMetadata", "true")
             if (!folderId.isNullOrBlank()) {
                 put("folderId", folderId.trim())
+            } else if (!location.isNullOrBlank()) {
+                put("location", location.trim())
             }
         }
         val responseText = executeGet(

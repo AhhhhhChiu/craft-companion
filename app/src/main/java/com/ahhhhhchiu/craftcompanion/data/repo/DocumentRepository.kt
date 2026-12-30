@@ -111,7 +111,15 @@ class DocumentRepository(
             }
         )
 
-        val remoteDocs = api.listDocuments(config)
+        val (allRemoteDocs, trashDocs) = coroutineScope {
+            val allDeferred = async(Dispatchers.IO) { api.listDocuments(config) }
+            val trashDeferred = async(Dispatchers.IO) {
+                runCatching { api.listDocuments(config, location = "trash") }.getOrDefault(emptyList())
+            }
+            allDeferred.await() to trashDeferred.await()
+        }
+        val trashIds = trashDocs.mapTo(HashSet()) { it.id }
+        val remoteDocs = allRemoteDocs.filter { it.id !in trashIds }
         val existingMap = docIndexDao.getAllSnapshot().associateBy { it.docId }
         val now = System.currentTimeMillis()
         val entities = remoteDocs
